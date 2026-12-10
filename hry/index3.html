@@ -55,6 +55,8 @@ body.foot #cross{display:block}
 #toast.on{opacity:1}
 #speedo{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));font-size:44px;font-weight:900;font-style:italic;color:var(--cyan);text-shadow:0 0 14px rgba(45,226,230,.8);display:none}
 body.driving #speedo{display:block}
+#fhud{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;max-width:92vw;text-align:center;font-weight:700;font-size:13px;letter-spacing:.08em;color:var(--cyan);text-shadow:0 0 8px rgba(45,226,230,.7),0 1px 3px #000}
+body.flying #fhud{display:block}
 body.touch.driving #speedo{bottom:auto;top:230px}
 #speedo small{font-size:14px;margin-left:6px;color:#fff}
 #dmg{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,20,60,.75) 100%);opacity:0;transition:opacity .35s}
@@ -90,6 +92,16 @@ body.touch.playing #mob{display:block}
 #rotHint small{display:block;margin-top:14px;font-size:13px;font-weight:600;color:#ffd9ec}
 @media (orientation:portrait){body.touch.playing #rotHint:not(.off){display:flex}}
 #bFs{display:none}
+#ntags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ntag{position:absolute;left:0;top:0;display:none;font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;padding:1px 6px;background:rgba(26,11,46,.55);border-radius:8px}
+#netInfo{margin-top:6px;font-size:12px;color:#57e39b;text-shadow:0 0 6px rgba(87,227,155,.6)}
+#srvList{margin:12px 0;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.srv{display:flex;align-items:center;gap:14px;justify-content:space-between;background:rgba(26,11,46,.7);border:1px solid var(--cyan);border-radius:8px;padding:10px 14px;text-align:left}
+.srv b{flex:1;font-size:16px}.srv span{color:#cbb;font-size:13px}
+.srv button{background:linear-gradient(90deg,var(--gold),var(--pink));border:0;border-radius:6px;font:900 13px/1 inherit;letter-spacing:.08em;padding:9px 16px;cursor:pointer;color:#1a0b2e}
+.srv button:disabled{opacity:.4;cursor:default}
+.nameRow{margin:10px 0;font-size:13px;color:#ddd}
+.nameRow input{background:rgba(26,11,46,.8);border:1px solid var(--cyan);border-radius:6px;color:#fff;font:700 14px/1 inherit;padding:8px 10px;width:170px;margin-left:8px;text-align:center}
 @media (max-height:520px){.screen{align-items:flex-start}.panel{margin:auto}.box{font-size:12px}}
 #btnShoot{right:max(20px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:92px;height:92px;border-color:var(--pink);font-size:14px}
 #btnJump{right:128px;bottom:max(28px,env(safe-area-inset-bottom))}
@@ -123,6 +135,7 @@ body.touch.playing #mob{display:block}
     <div id="wInfo"></div>
     <div id="bustWrap"><div id="bustLbl" data-i18n="busting">ZATÝKÁNÍ…</div><div id="bustBar"><i id="bustFill"></i></div></div>
     <div id="objective"></div>
+    <div id="netInfo"></div>
   </div>
   <div id="tr">
     <div id="radarBox"><canvas id="radar" width="168" height="168"></canvas></div>
@@ -132,6 +145,7 @@ body.touch.playing #mob{display:block}
   <div id="prompt"></div>
   <div id="toast"></div>
   <div id="speedo"><b id="spd">0</b><small data-i18n="kmh">km/h</small></div>
+  <div id="fhud"></div>
   <div id="dmg"></div>
 </div>
 
@@ -164,6 +178,18 @@ body.touch.playing #mob{display:block}
   </div>
 </div>
 
+<div id="lobby" class="screen">
+  <div class="panel">
+    <h1 data-i18n="lobbyTitle">SERVERY</h1>
+    <div class="sub" id="lobbyStatus"></div>
+    <div id="srvList"></div>
+    <div class="nameRow"><span data-i18n="yourName">Jméno:</span><input id="pName" maxlength="14" autocomplete="off"></div>
+    <div class="nameRow"><span>Broker:</span><input id="pBroker" maxlength="80" autocomplete="off" placeholder="0.peerjs.com" spellcheck="false"></div>
+    <button class="big" id="bCreate" data-i18n="netCreate">+ NOVÝ SERVER</button>
+    <div class="lang"><button id="bRefresh" data-i18n="netRefresh"></button><button id="bOffline" data-i18n="netOfflineBtn"></button><button id="bLobbyBack" data-i18n="back"></button></div>
+  </div>
+</div>
+
 <div id="endScreen" class="screen">
   <div class="panel">
     <h2 id="endTitle"></h2>
@@ -181,6 +207,7 @@ body.touch.playing #mob{display:block}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -203,10 +230,22 @@ const I18N = {
     ctrlTouch:'<b>Telefon:</b> levá polovina = pohyblivá páčka (pohyb / řízení), pravá polovina = rozhlížení tažením. Tlačítka: STŘEL, SKOK (v autě BRZDA), AUTO (nastoupit/vystoupit), ❚❚ pauza.',
     touchOn:'📱 DOTYK: ZAP', touchOff:'📱 DOTYK: VYP', touchMenu:'📱 Ovládání pro telefon', brake:'BRZDA',
     rotate:'Otoč telefon na šířku', rotateSub:'Hraje se lépe vodorovně (klepni pro pokračování).',
+    lobbyTitle:'SERVERY', yourName:'Jméno:', netCreate:'+ NOVÝ SERVER', netRefresh:'Obnovit', netOfflineBtn:'Hrát offline', back:'Zpět',
+    server:'Server', netPlayers:'hráčů', netJoin:'PŘIPOJIT', netFull:'PLNÝ', netJoining:'Připojuji se…', netJoinFail:'Připojení se nepovedlo.',
+    netScanning:'Hledám servery…', netCreating:'Žádný server neběží – vytvářím nový…', netNone:'Žádný server neběží.', netPick:'Vyber server:',
+    netBroker:'Nepodařilo se spojit se zprostředkující službou. Zkus to znovu, nebo hraj offline.', netNoLib:'Multiplayer není dostupný (nenačetla se knihovna). Můžeš hrát offline.',
+    netJoined:'se připojil', netLeft:'odešel', netHostLost:'Hostitel odešel – server se přepíná…', netReconnected:'Znovu připojeno', netYouHost:'Teď hostuješ server', netOffline:'Spojení se serverem se nepodařilo obnovit.', netMigrating:'🌐 Přepínám server…',
     tip:'Střelba nebo srážení lidí před svědky přivolá policii. Hvězdičky pomalu vychladnou, když se schováš policii z dohledu. Když se nikdo nedívá a nejsi v ohrožení, zdraví se samo obnovuje. Chodci i policisté mluví a reagují na to, co děláš.',
     health:'ZDRAVÍ', wanted:'HLEDANOST', busting:'ZATÝKÁNÍ…',
     enter:'[F] Nastoupit do auta', exit:'[F] Vystoupit z auta',
     enterT:'Klepni na AUTO – nastoupit', exitT:'Klepni na AUTO – vystoupit',
+    jetEnter:'[F] Nastoupit do stíhačky', jetEnterT:'Klepni na AUTO – nastoupit do stíhačky', jetExit:'[F] Vystoupit ze stíhačky', jetExitT:'Klepni na AUTO – vystoupit',
+    boost:'TURBO', jetLandFirst:'Přistaň a zastav, pak můžeš vystoupit', fallOpen:'[MEZERNÍK] Otevřít padák', fallClose:'[F] Zavřít padák', fallOpenT:'Klepni na PADÁK – otevřít', fallCloseT:'Klepni na AUTO – zavřít padák', chute:'PADÁK', fChute:'PADÁK OTEVŘEN', fFree:'VOLNÝ PÁD – OTEVŘI PADÁK!',
+    fallDead:'Dopadl jsi příliš rychle – padák otevři mezerníkem!', fallLost:'Ztracen ve vesmíru', jetBail:'Vyskočil jsi! Mezerník otevře padák, F ho zavře', carJump:'Vyskočil jsi z jedoucího auta',
+    jetAsOn:'Stabilizace ZAP – loď se ve vesmíru sama zastaví', jetAsOff:'Stabilizace VYP – čistá setrvačnost', fAsOn:'STABILIZACE [C]', fAsOff:'SETRVAČNOST [C]',
+    jetCrash:'STÍHAČKA ZNIČENA', jetSun:'SPÁLEN SLUNCEM',
+    jetHelp:'W/S tah · myš / šipky řízení · A/D náklon · Q/E zatáčení · Mezerník turbo · LMB střelba · Ve vesmíru: W přidá, S zabrzdí, C = stabilizace zap/vyp',
+    fAlt:'VÝŠKA', fThr:'TAH', fSpace:'VESMÍR – BEZ GRAVITACE',
     busted:'ZATČEN', wasted:'MRTEV',
     bustedSub:'Policie tě zadržela. Hledanost byla vynulována.',
     wastedSub:'Zdraví kleslo na nulu. Hledanost byla vynulována.',
@@ -237,10 +276,22 @@ const I18N = {
     ctrlTouch:'<b>Phone:</b> left half = floating stick (move / drive), right half = drag to look. Buttons: SHOOT, JUMP (BRAKE in a car), CAR (enter/exit), ❚❚ pause.',
     touchOn:'📱 TOUCH: ON', touchOff:'📱 TOUCH: OFF', touchMenu:'📱 Phone controls', brake:'BRAKE',
     rotate:'Rotate your phone to landscape', rotateSub:'Plays better sideways (tap to continue).',
+    lobbyTitle:'SERVERS', yourName:'Name:', netCreate:'+ NEW SERVER', netRefresh:'Refresh', netOfflineBtn:'Play offline', back:'Back',
+    server:'Server', netPlayers:'players', netJoin:'JOIN', netFull:'FULL', netJoining:'Connecting…', netJoinFail:'Could not connect.',
+    netScanning:'Looking for servers…', netCreating:'No server running – creating a new one…', netNone:'No server running.', netPick:'Pick a server:',
+    netBroker:'Could not reach the matchmaking service. Try again or play offline.', netNoLib:'Multiplayer unavailable (library did not load). You can play offline.',
+    netJoined:'joined', netLeft:'left', netHostLost:'Host left – switching server…', netReconnected:'Reconnected', netYouHost:'You are now hosting the server', netOffline:'Could not restore the server connection.', netMigrating:'🌐 Switching server…',
     tip:'Shooting or running people over in front of witnesses calls the police. Stars cool down slowly when you stay out of sight. When nobody is hunting you, health regenerates. Pedestrians and cops talk and react to what you do.',
     health:'HEALTH', wanted:'WANTED', busting:'BEING ARRESTED…',
     enter:'[F] Enter car', exit:'[F] Exit car',
     enterT:'Tap CAR – enter', exitT:'Tap CAR – exit',
+    jetEnter:'[F] Board the fighter jet', jetEnterT:'Tap CAR – board the jet', jetExit:'[F] Leave the jet', jetExitT:'Tap CAR – leave the jet',
+    boost:'BOOST', jetLandFirst:'Land and stop first, then you can get out', fallOpen:'[SPACE] Open parachute', fallClose:'[F] Close parachute', fallOpenT:'Tap CHUTE – open', fallCloseT:'Tap CAR – close parachute', chute:'CHUTE', fChute:'CHUTE OPEN', fFree:'FREE FALL – OPEN THE CHUTE!',
+    fallDead:'You hit the ground too fast – open the chute with Space!', fallLost:'Lost in space', jetBail:'You bailed out! Space opens the chute, F closes it', carJump:'You jumped out of the moving car',
+    jetAsOn:'Stabilizer ON – the ship stops by itself in space', jetAsOff:'Stabilizer OFF – pure inertia', fAsOn:'STABILIZER [C]', fAsOff:'INERTIA [C]',
+    jetCrash:'JET DESTROYED', jetSun:'BURNED BY THE SUN',
+    jetHelp:'W/S throttle · mouse / arrows steer · A/D roll · Q/E yaw · Space boost · LMB guns · In space: W thrusts, S brakes, C toggles stabilizer',
+    fAlt:'ALT', fThr:'THR', fSpace:'SPACE – NO GRAVITY',
     busted:'BUSTED', wasted:'WASTED',
     bustedSub:'The police got you. Wanted level cleared.',
     wastedSub:'Your health hit zero. Wanted level cleared.',
@@ -312,7 +363,7 @@ function slide(e, tdir, dist) {
   const l = _t1.length(); if (l < 1e-6 || dist === 0) return;
   _t1.divideScalar(l);
   _ax.crossVectors(e.dir, _t1).normalize();
-  _q.setFromAxisAngle(_ax, dist / G);
+  _q.setFromAxisAngle(_ax, dist / (e.rad || G));
   e.dir.applyQuaternion(_q).normalize();
   for (let i = 0; i < e.carry.length; i++) e.carry[i].applyQuaternion(_q);
 }
@@ -330,7 +381,7 @@ function newEnt(dir, fwd, mesh) {
 /** "nahoru" = dir (od středu planety), "dopředu" = fwd (tečna). Mesh má +Y nahoru, +Z dopředu. */
 function syncEnt(e) {
   flatten(e.fwd, e.dir).normalize();
-  e.pos.copy(e.dir).multiplyScalar(G + e.h);
+  e.pos.copy(e.dir).multiplyScalar((e.rad || G) + e.h); if (e.cen) e.pos.add(e.cen);
   if (e.mesh) {
     _left.crossVectors(e.dir, e.fwd);
     _basis.makeBasis(_left, e.dir, e.fwd);
@@ -620,7 +671,7 @@ shell.frustumCulled = false; shell.renderOrder = -5; scene.add(shell);
 /* Skutečné Slunce: fyzický objekt daleko od planety (později se k němu dá doletět). Obíhá spolu s oblohou. */
 const SUN_DIST = 1800, SUN_RADIUS = 90, SKY_W = Math.PI * 2 / 480;       // jeden oběh za 8 minut
 const SKY_AX = new V3(0, 1, 0.25).normalize(), skyQ = new THREE.Quaternion(), sunDir = SUN.clone();
-let skyAng = 0;
+let skyAng = 0, skyEpoch = Date.now();
 const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_RADIUS, 32, 20), new THREE.MeshBasicMaterial({ color: 0xfff1b8, fog: false, transparent: true }));
 sunMesh.renderOrder = -4; sunMesh.frustumCulled = false; scene.add(sunMesh);
 const sunGlow = (() => {
@@ -631,13 +682,15 @@ const sunGlow = (() => {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
   s.scale.set(SUN_RADIUS * 7, SUN_RADIUS * 7, 1); s.renderOrder = -3; s.frustumCulled = false; scene.add(s); return s;
 })();
+let skyHook = null;
 function updateSky(dt) {
-  skyAng += dt * SKY_W; skyQ.setFromAxisAngle(SKY_AX, skyAng);
+  skyAng = (Date.now() - skyEpoch) / 1000 * SKY_W; skyQ.setFromAxisAngle(SKY_AX, skyAng);
   sunDir.copy(SUN).applyQuaternion(skyQ);
   sunMesh.position.copy(sunDir).multiplyScalar(SUN_DIST); sunGlow.position.copy(sunMesh.position);
   shellMat.uniforms.uSun.value.copy(sunDir);
   sunL.position.copy(sunDir).multiplyScalar(300); fillL.position.copy(sunDir).multiplyScalar(-300);
   sky.quaternion.copy(skyQ);
+  if (skyHook) skyHook();
 }
 updateSky(0);
 
@@ -1184,9 +1237,10 @@ let strT = 0, streamInfo = { islands: 0, edges: 0 };
 function updateStreaming(dt, force) {
   strT -= dt; if (strT > 0 && !force) return; strT = 0.25;
   let changed = false, na = 0;
+  const far = !!(P.jet || P.fall) && P.pos.length() > G + 110;      // z výšky / z vesmíru je vidět celá planeta
   for (const isl of cities) {
     const gap = Math.acos(clamp(P.dir.dot(isl.c), -1, 1)) - isl.rbMax;
-    const on = isl.active ? gap < STREAM_OFF : gap < STREAM_ON;
+    const on = !P.cen && (far || (isl.active ? gap < STREAM_OFF : gap < STREAM_ON));
     if (on !== isl.active) { isl.active = on; isl.group.visible = on; changed = true; }
     if (on) na++;
   }
@@ -1470,7 +1524,7 @@ const objState = { idx: 1, done: 0 };
 
 const el = {
   hpFill: $('hpFill'), hpTxt: $('hpTxt'), hpBar: $('hpBar'), stars: $('stars'), wInfo: $('wInfo'), bustWrap: $('bustWrap'), bustFill: $('bustFill'),
-  objective: $('objective'), prompt: $('prompt'), toast: $('toast'), spd: $('spd'), dmg: $('dmg'), radar: $('radar'), btnCar: $('btnCar'), btnJump: $('btnJump')
+  objective: $('objective'), prompt: $('prompt'), toast: $('toast'), spd: $('spd'), dmg: $('dmg'), radar: $('radar'), btnCar: $('btnCar'), btnJump: $('btnJump'), fhud: $('fhud')
 };
 const rctx = el.radar.getContext('2d');
 let toastTimer = 0;
@@ -2242,10 +2296,10 @@ for (let i = 0; i < 64; i++) {
   bullets.push({ m, on: false, pos: new V3(), prev: new V3(), vel: new V3(), life: 0, owner: 'p', dmg: 0 });
 }
 const _zAxis = new V3(0, 0, 1);
-function fireBullet(origin, dir, owner, dmg) {
+function fireBullet(origin, dir, owner, dmg, spd) {
   const b = bullets.find(x => !x.on); if (!b) return;
   b.on = true; b.owner = owner; b.dmg = dmg; b.life = 1.1; b.pos.copy(origin); b.prev.copy(origin);
-  b.vel.copy(dir).multiplyScalar(150); b.m.material = owner === 'p' ? matBulP : matBulC;
+  b.vel.copy(dir).multiplyScalar(spd || 150); b.m.material = (owner === 'p' || owner === 'r') ? matBulP : matBulC;
   b.m.quaternion.setFromUnitVectors(_zAxis, dir); b.m.position.copy(origin); b.m.visible = true;
 }
 function segDist2(a, b, p) {
@@ -2360,10 +2414,12 @@ function enterCar(c) {
 }
 function exitCar(forced) {
   const c = P.vehicle; if (!c) return;
+  const jumpSp = Math.abs(c.speed);
   _left.crossVectors(c.dir, c.fwd);
   P.dir.copy(c.dir); P.fwd.copy(c.fwd); P.h = 0; P.vh = 0;
   slide(P, _left, 2.4);
   c.ai = 'parked'; c.home = 'parked'; P.vehicle = null; P.mesh.visible = true; bindCam(P);
+  if (!forced && jumpSp > 16) { hurt(Math.min(45, (jumpSp - 16) * 1.3)); toast(t('carJump'), 1600); }
   syncEnt(P); document.body.classList.remove('driving'); document.body.classList.add('foot');
   SFX.engine(false, 0);
 }
@@ -2373,6 +2429,8 @@ function die(kind) {
   if (state.mode !== 'playing') return;
   state.mode = 'dead'; state.deadKind = kind; state.deadT = 0; state.endShown = false; state.timeScale = 0.3;
   if (P.vehicle) exitCar(true);
+  if (P.jet) leaveJet(true);
+  if (P.fall) { P.fall = null; chuteMesh.visible = false; }
   SFX.engine(false, 0); SFX.siren(0, 0); ctl.fire = false;
   kind === 'busted' ? SFX.busted() : SFX.wasted();
   if (kind === 'busted') copSay('copWin', 40, { force: true, prio: true, range: 60 }); else civSay('playerDown', 25, { force: true, prio: true, range: 40 });
@@ -2395,7 +2453,7 @@ function respawn() {
   const city = cities[(nearestCityIdx() + 1) % cities.length];
   islPoint(city, 4.5, rand(0, TAU), P.dir); P.h = 0; P.vh = 0; P.health = 100; P.lastHurt = -99;
   anyTangent(P.dir, P.fwd); rotAbout(P.fwd, P.dir, rand(0, TAU)); camFwd.copy(P.fwd);
-  syncEnt(P); P.mesh.visible = true; P.vehicle = null; bindCam(P);
+  P.cen = null; P.rad = 0; P.pl = 0; P.fall = null; chuteMesh.visible = false; syncEnt(P); P.mesh.visible = true; P.vehicle = null; bindCam(P);
   state.mode = 'playing'; state.timeScale = 1; W.quiet = 0;
   document.body.classList.add('foot'); document.body.classList.remove('driving');
   requestLock(); SFX.init();
@@ -2433,7 +2491,7 @@ function playerShoot() {
   _aim.copy(camPos).addScaledVector(camDir, 55).sub(_mz).normalize();
   if (_aim.dot(camDir) < 0.2) _aim.copy(camDir);
   _aim.x += rand(-0.008, 0.008); _aim.y += rand(-0.008, 0.008); _aim.z += rand(-0.008, 0.008); _aim.normalize();
-  fireBullet(_mz, _aim, 'p', 20);
+  fireBullet(_mz, _aim, 'p', 20); netShot(_mz, _aim);
   P.pm.flash.visible = true; P.flashT = 0.06;
   SFX.shot(1);
   // zločin: střelba před svědky + paniku chodců
@@ -2449,6 +2507,7 @@ function playerShoot() {
   else addHeat(2, false, 'shotcop', null, 0.5);
 }
 function updatePlayer(dt) {
+  if (P.jet) { updateJet(dt); return; }
   const K = ctl.keys, mv = _t1;
   // --- kamera: šipky na klávesnici (záloha, když nejde myš) ---
   if (K.ArrowLeft || K.ArrowRight || K.ArrowUp || K.ArrowDown) {
@@ -2478,10 +2537,11 @@ function updatePlayer(dt) {
   if (freeLook !== lastFreeLook) { lastFreeLook = freeLook; document.body.style.cursor = freeLook ? 'crosshair' : ''; }
   const interact = ctl.interactPressed; ctl.interactPressed = false;
   const jump = ctl.jumpPressed; ctl.jumpPressed = false;
+  if (P.fall) { updateFall(dt, clamp(mx, -1, 1), clamp(my, -1, 1), jump, interact); return; }
 
   if (interact) {
     if (P.vehicle) exitCar(false);
-    else { const c = nearestCar(3.6); if (c) enterCar(c); }
+    else { const c = nearestCar(3.6), jt = nearestJet(7.5); if (jt && (!c || jt.d < c.pos.distanceTo(P.pos))) enterJet(jt.j); else if (c) enterCar(c); }
   }
 
   if (P.vehicle) {
@@ -2516,8 +2576,8 @@ function updatePlayer(dt) {
   if (!moving) P.speedNow = 0;
   if (aiming) { P.fwd.copy(camFwd); flatten(P.fwd, P.dir).normalize(); }
   if (jump && grounded) { P.vh = 9; }
-  P.vh -= 28 * dt; P.h += P.vh * dt; if (P.h < 0) { P.h = 0; P.vh = 0; }
-  collideStatic(P, 0, 0.45); keepOnLand(P, 0.5);
+  P.vh -= (P.cen ? 17 : 28) * dt; P.h += P.vh * dt; if (P.h < 0) { P.h = 0; P.vh = 0; }
+  if (!P.cen) { collideStatic(P, 0, 0.45); keepOnLand(P, 0.5); }
   if (aiming && P.fireCd <= 0) playerShoot();
   if (P.flashT > 0) { P.flashT -= dt; if (P.flashT <= 0) P.pm.flash.visible = false; }
   // animace
@@ -2807,7 +2867,7 @@ function updateBullets(dt) {
         _c1.copy(c.pos).addScaledVector(c.dir, 0.8);
         if (segDist2(b.prev, b.pos, _c1) < 1.7 * 1.7) { damageCar(c, b.dmg, true, _c1); dead = true; break; }
       }
-    } else if (state.mode === 'playing') {
+    } else if (b.owner !== 'r' && state.mode === 'playing') {
       if (P.vehicle) {
         _c1.copy(P.vehicle.pos).addScaledVector(P.dir, 0.8);
         if (segDist2(b.prev, b.pos, _c1) < 1.7 * 1.7) { P.vehicle.health -= b.dmg * 0.5; hurt(b.dmg * 0.45); emit(_c1, 3, 1, 3, 2); dead = true; if (P.vehicle.health <= 0) wreckCar(P.vehicle, false); }
@@ -2916,6 +2976,7 @@ function updateWanted(dt) {
    17) KAMERA
    ==================================================================== */
 function updateCamera(rawDt, menu) {
+  if (P.jet && !menu) { jetCamera(rawDt); return; }
   const F = P.vehicle || P, up = F.dir;
   flatten(camFwd, up); if (camFwd.lengthSq() < 1e-6) camFwd.copy(F.fwd); camFwd.normalize();
   if (menu) { rotAbout(camFwd, up, rawDt * 0.12); camPitch = 0.22; }
@@ -2923,7 +2984,7 @@ function updateCamera(rawDt, menu) {
     const err = signedAngle(camFwd, P.vehicle.fwd, up);
     rotAbout(camFwd, up, err * Math.min(1, rawDt * (Math.abs(P.vehicle.speed) > 3 ? 2.4 : 0.6)));
   }
-  const tDist = menu ? 12 : (P.vehicle ? 9.5 : 6.2);
+  const tDist = menu ? 12 : (P.vehicle ? 9.5 : (P.fall ? 9 : 6.2));
   camDist = lerp(camDist, tDist, Math.min(1, rawDt * 4));
   _cr.crossVectors(camFwd, up).normalize();
   const tp = _ct.copy(F.pos).addScaledVector(up, P.vehicle ? 1.4 : 1.7).addScaledVector(_cr, P.vehicle || menu ? 0 : 0.55);
@@ -2940,6 +3001,7 @@ function updateCamera(rawDt, menu) {
   camera.getWorldDirection(camDir);
   const fov = 68 + (P.vehicle ? Math.min(14, Math.abs(P.vehicle.speed) * 0.35) : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, rawDt * 5)); camera.updateProjectionMatrix(); }
+  updateFog(altAbove(camPos));
   sky.position.copy(camPos); skyMat.uniforms.uUp.value.copy(up); updateSky(rawDt); updateStreaming(rawDt);
 }
 
@@ -2969,13 +3031,25 @@ function updateHud(raw) {
   // výzva k nastoupení/vystoupení
   let txt = '', hint = false;
   if (state.mode === 'playing') {
-    if (P.vehicle) { txt = isTouch ? t('exitT') : t('exit'); hint = true; }
-    else { const c = nearestCar(3.6); if (c) { txt = isTouch ? t('enterT') : t('enter'); hint = true; } }
+    if (P.fall) { txt = P.fall.want ? (isTouch ? t('fallCloseT') : t('fallClose')) : (isTouch ? t('fallOpenT') : t('fallOpen')); hint = true; }
+    else if (P.jet) { if (P.jet.grounded && P.jet.vel.length() < 7) { txt = isTouch ? t('jetExitT') : t('jetExit'); hint = true; } }
+    else if (P.vehicle) { txt = isTouch ? t('exitT') : t('exit'); hint = true; }
+    else {
+      const c = nearestCar(3.6), jt = nearestJet(7.5);
+      if (jt && (!c || jt.d < c.pos.distanceTo(P.pos))) { txt = isTouch ? t('jetEnterT') : t('jetEnter'); hint = true; }
+      else if (c) { txt = isTouch ? t('enterT') : t('enter'); hint = true; }
+    }
   }
   el.prompt.style.display = txt ? 'block' : 'none'; if (txt) el.prompt.textContent = txt;
   el.btnCar.classList.toggle('hint', hint);
-  { const jl = P.vehicle ? t('brake') : t('jump'); if (el.btnJump.textContent !== jl) el.btnJump.textContent = jl; }
-  if (P.vehicle) el.spd.textContent = Math.round(Math.abs(P.vehicle.speed) * 3.9);
+  { const jl = P.fall ? t('chute') : P.jet ? t('boost') : (P.vehicle ? t('brake') : t('jump')); if (el.btnJump.textContent !== jl) el.btnJump.textContent = jl; }
+  if (P.fall) {
+    el.spd.textContent = Math.round(fallInfo.spd * 3.9);
+    el.fhud.textContent = t('fAlt') + ' ' + Math.round(fallInfo.alt) + ' m · ' + t(P.fall.want ? 'fChute' : 'fFree');
+  } else if (P.jet) {
+    el.spd.textContent = Math.round(jetInfo.spd * 3.9);
+    el.fhud.textContent = t('fAlt') + ' ' + Math.round(jetInfo.alt) + ' m · ' + t('fThr') + ' ' + Math.round(P.jet.th * 100) + '% · ' + (jetInfo.g > 0.3 ? 'G ' + (jetInfo.g / 24).toFixed(2) : t('fSpace') + ' · ' + t(jetAssist ? 'fAsOn' : 'fAsOff')) + ' · KRYOS ' + Math.round(P.pos.distanceTo(PL2.c) - PL2.r) + ' m';
+  } else if (P.vehicle) el.spd.textContent = Math.round(Math.abs(P.vehicle.speed) * 3.9);
 }
 function drawRadar() {
   const S = 168, cx = S / 2, cy = S / 2, Rr = S / 2 - 6, range = 75, sc = Rr / range, x = rctx;
@@ -3008,6 +3082,7 @@ function drawRadar() {
   const blink = (state.t * 6 | 0) & 1;
   for (const c of cars) { if (c === P.vehicle || c.wreck || c.d2 > 130 * 130) continue; if (c.cop) dot(c.pos, c.ai === 'pursue' ? (blink ? '#ff3040' : '#4f7bff') : '#4f7bff', 6, c.ai === 'pursue'); else dot(c.pos, '#8c86a8', 4, false); }
   for (const p of peds) { if (p.dead || p.d2 > 130 * 130) continue; if (p.cop) dot(p.pos, blink ? '#ff3040' : '#4f7bff', 4, p.ai === 'pursue'); }
+  for (const R of remotes.values()) if (R.init) dot(R.pos, '#57e39b', 6, true);
   // cíl
   const oc = objectiveCity(); _t1.copy(oc.c).multiplyScalar(G);
   _d.subVectors(_t1, F.pos); let ox = _d.dot(_cr) * sc, oy = _d.dot(camFwd) * sc; const ol = Math.hypot(ox, oy);
@@ -3028,7 +3103,9 @@ function drawRadar() {
 /* ====================================================================
    19) INICIALIZACE SVĚTA A HLAVNÍ SMYČKA
    ==================================================================== */
-buildWorld();
+const WORLD_SEED = 20261204;
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+{ const _mr = Math.random; Math.random = mulberry32(WORLD_SEED); try { buildWorld(); } finally { Math.random = _mr; } }
 
 cities.forEach((city, ci) => {
   for (let i = 0; i < 3; i++) spawnParkedCar(city);
@@ -3048,13 +3125,852 @@ for (let i = 0; i < 3; i++) { const c = makeCar(new V3(0, 1, 0), null, false); p
   scene.add(pm.group);
   const dir = islPoint(startIsl, 4.5, 0, new V3()), fwd = anyTangent(dir, new V3());
   P = newEnt(dir, fwd, pm.group);
-  Object.assign(P, { type: 'player', pm, health: 100, vehicle: null, lastHurt: -99, lastFire: -99, fireCd: 0, flashT: 0, phase: 0, speedNow: 0 });
+  Object.assign(P, { type: 'player', pm, health: 100, vehicle: null, jet: null, lastHurt: -99, lastFire: -99, fireCd: 0, flashT: 0, phase: 0, speedNow: 0 });
   camFwd.copy(P.fwd); P.carry.push(camFwd); syncEnt(P);
   updateStreaming(0, true);
 }
 
+/* ====================================================================
+   19) STÍHAČKA, VESMÍR A DRUHÁ PLANETA (Kryos)
+   - Stíhačka je volné těleso (poloha + natočení + rychlost). Gravitace táhne ke středu nejbližších planet a s výškou slábne;
+     nad oblohou (koulí) je nulová. V atmosféře působí odpor, nosnost a zarovnání rychlosti s nosem, ve vesmíru čistá setrvačnost.
+   ==================================================================== */
+let jetAssist = true, jetCPrev = false;
+/** průběh gravitace v oblasti oblohy: v dolní polovině plná, pak plynule klesá na nulu na okraji koule */
+const gFac = x => x <= 0.5 ? 1 : Math.pow(clamp(1 - (x - 0.5) / 0.5, 0, 1), 1.4);
+const JET = { T: 34, boostK: 2.1, capAtm: 112, capBoost: 175, capSpace: 420, gearH: 0.95 };
+const PLANETS = [
+  { name: 'home', c: new V3(0, 0, 0), r: R, g0: 24, rg: SHELL_R, atm: SHELL_R },
+  { name: 'Kryos', c: new V3(-760, 200, 620), r: 130, g0: 22, rg: 390, atm: 390 }
+];
+const PL2 = PLANETS[1];
+const AX_X = new V3(1, 0, 0), AX_Y = new V3(0, 1, 0), AX_Z = new V3(0, 0, 1);
+
+/* --- druhá planeta --- */
+const pl2Group = new THREE.Group(); pl2Group.position.copy(PL2.c); scene.add(pl2Group);
+const pl2Mesh = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), rnd = mulberry32(777);
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#eaf7ff'); g.addColorStop(0.14, '#7fd8ea'); g.addColorStop(0.5, '#3a86c8'); g.addColorStop(0.86, '#7fd8ea'); g.addColorStop(1, '#eaf7ff');
+  x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 170; i++) {
+    x.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(20,40,110,0.13)';
+    x.beginPath(); x.ellipse(rnd() * 512, 30 + rnd() * 196, 10 + rnd() * 70, 2 + rnd() * 9, 0, 0, TAU); x.fill();
+  }
+  for (let i = 0; i < 34; i++) {
+    const cx = rnd() * 512, cy = 30 + rnd() * 196, rr = 3 + rnd() * 12;
+    x.strokeStyle = 'rgba(10,30,80,0.38)'; x.lineWidth = 1.4; x.beginPath(); x.arc(cx, cy, rr, 0, TAU); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,0.12)'; x.beginPath(); x.arc(cx - 1, cy - 1, rr * 0.6, 0, TAU); x.fill();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(PL2.r, 56, 36), new THREE.MeshLambertMaterial({ map: tex, emissive: 0x08203a }));
+  pl2Group.add(m); return m;
+})();
+/* obloha Kryosu: koule kolem planety = zároveň hranice jejího gravitačního pole */
+const shell2Mat = shellMat.clone();
+const shell2 = new THREE.Mesh(new THREE.SphereGeometry(PL2.rg, 64, 40), shell2Mat);
+shell2.frustumCulled = false; shell2.renderOrder = -5; pl2Group.add(shell2);
+skyHook = () => { shell2Mat.uniforms.uSun.value.copy(sunMesh.position).sub(PL2.c).normalize(); };
+skyHook();
+{ // krystaly na povrchu (jen dekorace, aby se po Kryosu dobře chodilo)
+  const rnd = mulberry32(4242), cg = new THREE.ConeGeometry(0.9, 1, 5), cm = new THREE.MeshLambertMaterial({ color: 0x9fe8ff, emissive: 0x1b6c88, transparent: true, opacity: 0.88 });
+  const up = new V3(0, 1, 0), d = new V3();
+  for (let i = 0; i < 140; i++) {
+    d.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1); if (d.lengthSq() < 0.01) continue; d.normalize();
+    const hgt = 2 + rnd() * 7, m = new THREE.Mesh(cg, cm); m.scale.set(1 + rnd() * 1.5, hgt, 1 + rnd() * 1.5);
+    m.quaternion.setFromUnitVectors(up, d); m.position.copy(d).multiplyScalar(PL2.r + hgt * 0.45); pl2Group.add(m);
+  }
+}
+{
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 30, 64, 64, 64);
+  g.addColorStop(0, 'rgba(120,220,255,0.55)'); g.addColorStop(0.45, 'rgba(90,170,255,0.22)'); g.addColorStop(1, 'rgba(60,120,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  s.scale.set(PL2.r * 3.6, PL2.r * 3.6, 1); s.renderOrder = -2; pl2Group.add(s);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(PL2.r * 1.45, PL2.r * 2.15, 96), new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  ring.rotation.x = Math.PI / 2 + 0.38; ring.rotation.y = 0.25; pl2Group.add(ring);
+}
+
+/* --- model stíhačky (nos = +Z, nahoru = +Y, +X = vlevo) --- */
+const jetMats = {
+  body: new THREE.MeshLambertMaterial({ color: 0x4a4f86, emissive: 0x0d0f24 }),
+  dark: new THREE.MeshLambertMaterial({ color: 0x1d1a30 }),
+  accent: new THREE.MeshBasicMaterial({ color: 0xff3d9a }),
+  glass: new THREE.MeshLambertMaterial({ color: 0x2de2e6, emissive: 0x0b5560, transparent: true, opacity: 0.82 }),
+  flame: new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+};
+const jetGeoms = (() => {
+  const nose = new THREE.ConeGeometry(0.66, 3.4, 4); nose.rotateX(Math.PI / 2); nose.rotateZ(Math.PI / 4); nose.translate(0, 0, 4.6);
+  const flame = new THREE.ConeGeometry(0.3, 2.6, 8); flame.rotateX(-Math.PI / 2); flame.translate(0, 0, -1.3);
+  return {
+    fus: new THREE.BoxGeometry(1.15, 0.85, 6.4), nose, flame,
+    wing: new THREE.BoxGeometry(4.2, 0.1, 2.8), tail: new THREE.BoxGeometry(2.0, 0.08, 1.1), fin: new THREE.BoxGeometry(0.08, 1.4, 1.5),
+    canopy: new THREE.SphereGeometry(0.5, 12, 8), intake: new THREE.BoxGeometry(0.35, 0.5, 1.4), stripe: new THREE.BoxGeometry(0.12, 0.05, 3),
+    tip: new THREE.BoxGeometry(0.14, 0.14, 0.7), noz: new THREE.BoxGeometry(0.5, 0.5, 0.6), gear: new THREE.BoxGeometry(0.08, 0.5, 0.08)
+  };
+})();
+function makeJetMesh() {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const add = (geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); body.add(m); return m; };
+  add(jetGeoms.fus, jetMats.body, 0, 0, -0.3); add(jetGeoms.nose, jetMats.body, 0, 0, 0);
+  add(jetGeoms.wing, jetMats.body, 2.5, 0, -1.0, 0, 0.5, 0); add(jetGeoms.wing, jetMats.body, -2.5, 0, -1.0, 0, -0.5, 0);
+  add(jetGeoms.tail, jetMats.body, 1.3, 0, -3.2, 0, 0.4, 0); add(jetGeoms.tail, jetMats.body, -1.3, 0, -3.2, 0, -0.4, 0);
+  add(jetGeoms.fin, jetMats.body, 0.75, 0.9, -2.9, 0, 0, -0.25); add(jetGeoms.fin, jetMats.body, -0.75, 0.9, -2.9, 0, 0, 0.25);
+  const can = add(jetGeoms.canopy, jetMats.glass, 0, 0.5, 1.0); can.scale.set(0.9, 0.75, 2.4);
+  add(jetGeoms.intake, jetMats.dark, 0.75, -0.05, 0.8); add(jetGeoms.intake, jetMats.dark, -0.75, -0.05, 0.8);
+  add(jetGeoms.stripe, jetMats.accent, 0, 0.45, -1.4);
+  add(jetGeoms.tip, jetMats.accent, 4.2, 0, -2.2); add(jetGeoms.tip, jetMats.accent, -4.2, 0, -2.2);
+  add(jetGeoms.noz, jetMats.dark, 0.35, 0, -3.65); add(jetGeoms.noz, jetMats.dark, -0.35, 0, -3.65);
+  add(jetGeoms.gear, jetMats.dark, 0, -0.65, 1.8); add(jetGeoms.gear, jetMats.dark, 0.8, -0.65, -1.0); add(jetGeoms.gear, jetMats.dark, -0.8, -0.65, -1.0);
+  const flames = [add(jetGeoms.flame, jetMats.flame, 0.35, 0, -3.95), add(jetGeoms.flame, jetMats.flame, -0.35, 0, -3.95)];
+  return { group, body, flames };
+}
+
+/* --- stíhačky stojící na ostrovech --- */
+const jets = [];
+const jc = { f: new V3(0, 0, 1), u: new V3(0, 1, 0), init: false };
+const jetInfo = { alt: 0, g: 0, pl: 'home', atm: 1, spd: 0 };
+function syncJetMesh(j) { j.mesh.position.copy(j.pos); j.mesh.quaternion.copy(j.q); }
+function setJetPose(j, dir, fwd) {
+  _left.crossVectors(dir, fwd); _basis.makeBasis(_left, dir, fwd); j.q.setFromRotationMatrix(_basis);
+  j.pos.copy(dir).multiplyScalar(G + JET.gearH); j.vel.set(0, 0, 0); j.grounded = true; j.onPl = 0; j.th = 0; syncJetMesh(j);
+}
+function spawnJet(isl, maxRho) {
+  const m = makeJetMesh(); scene.add(m.group);
+  const j = { type: 'jet', mesh: m.group, body: m.body, flames: m.flames, pos: new V3(), q: new THREE.Quaternion(), vel: new V3(), th: 0.35, grounded: true, onPl: 0, fireCd: 0, bank: 0, home: { dir: new V3(), fwd: new V3() } };
+  islandSpot(isl, j.home.dir, 7, 12, true, maxRho);
+  anyTangent(j.home.dir, j.home.fwd); rotAbout(j.home.fwd, j.home.dir, rand(0, TAU));
+  setJetPose(j, j.home.dir, j.home.fwd); jets.push(j); return j;
+}
+spawnJet(startIsl, 45);
+cities.forEach((c, i) => { if (c !== startIsl && i % 4 === 1) spawnJet(c); });
+function nearestJet(maxD) {
+  let best = null, bd = maxD;
+  for (const j of jets) { if (P.jet === j || j.free || !j.grounded) continue; const d = j.pos.distanceTo(P.pos); if (d < bd) { bd = d; best = j; } }
+  return best ? { j: best, d: bd } : null;
+}
+function enterJet(j) {
+  addHeat(10, false, 'steal', 'crimeSteal', 1);
+  P.jet = j; P.mesh.visible = false; P.cen = null; P.rad = 0; P.pl = 0; jc.init = false; j.fireCd = 0;
+  document.body.classList.add('driving', 'flying'); document.body.classList.remove('foot');
+  SFX.blip(); toast(t('jetHelp'), 5200);
+}
+function leaveJet(forced) {
+  const j = P.jet; if (!j) return;
+  P.jet = null; P.mesh.visible = true;
+  if (!forced && j.grounded && j.onPl === 1) { P.cen = PL2.c; P.rad = PL2.r + 0.06; P.pl = 1; P.dir.copy(j.pos).sub(PL2.c).normalize(); }
+  else { P.cen = null; P.rad = 0; P.pl = 0; P.dir.copy(j.pos).normalize(); }
+  P.h = 0; P.vh = 0;
+  _t1.set(0, 0, 1).applyQuaternion(j.q); P.fwd.copy(_t1); flatten(P.fwd, P.dir);
+  if (P.fwd.lengthSq() < 1e-6) anyTangent(P.dir, P.fwd);
+  P.fwd.normalize();
+  if (!forced) { _left.crossVectors(P.dir, P.fwd); slide(P, _left, 3.6); }
+  syncEnt(P); camFwd.copy(P.fwd); bindCam(P); camPitch = 0.28;
+  document.body.classList.remove('driving', 'flying'); document.body.classList.add('foot');
+  SFX.engine(false, 0); j.vel.set(0, 0, 0); j.th = 0;
+  for (const f of j.flames) f.visible = false;
+  scene.fog.density = 0.0065;
+}
+function resetJet(j) { setJetPose(j, j.home.dir, j.home.fwd); for (const f of j.flames) f.visible = false; }
+function crashJet(j, kind) {
+  emit(j.pos, 44, 3, 15, 6); emit(j.pos, 24, 1, 10, 5); emit(j.pos, 16, 2, 7, 4); SFX.boom();
+  const mine = P.jet === j;
+  if (mine) { toast(t(kind === 'sun' ? 'jetSun' : 'jetCrash'), 2400); P.pos.copy(j.pos); leaveJet(true); resetJet(j); P.health = 0; die('wasted'); }
+  else resetJet(j);
+}
+function rotLocal(j, ax, ay, az) {
+  if (ax) { _jq.setFromAxisAngle(AX_X, ax); j.q.multiply(_jq); }
+  if (ay) { _jq.setFromAxisAngle(AX_Y, ay); j.q.multiply(_jq); }
+  if (az) { _jq.setFromAxisAngle(AX_Z, az); j.q.multiply(_jq); }
+  j.q.normalize();
+}
+const _jq = new THREE.Quaternion(), _jF = new V3(), _jU = new V3(), _ja = new V3(), _jd = new V3(), _jup = new V3(), _jtp = new V3(), _jl = new V3();
+const _jtq = new THREE.Quaternion();
+
+/** jedna fyzikální podkrok; vrací název nárazu nebo null */
+function stepJet(j, dt, boost, keyS, keyW, kPitch) {
+  const assist = jetAssist;
+  const p = j.pos, v = j.vel;
+  _jF.set(0, 0, 1).applyQuaternion(j.q); _jU.set(0, 1, 0).applyQuaternion(j.q);
+  _ja.set(0, 0, 0); let atm = 0, gmag = 0, near = PLANETS[0], nd = 1e9;
+  for (const pl of PLANETS) {
+    _jd.copy(pl.c).sub(p); const r = _jd.length();
+    const k = gFac((r - pl.r) / (pl.rg - pl.r)) * pl.g0;
+    if (k > 0 && r > 1e-3) { _ja.addScaledVector(_jd, k / r); gmag += k; }
+    const a = clamp((pl.atm - r) / 80, 0, 1); if (a > atm) atm = a;
+    if (r - pl.r < nd) { nd = r - pl.r; near = pl; }
+  }
+  const sp = v.length();
+  // tah: v atmosféře plynule podle páky, ve vesmíru jen když držíš W / turbo (jinak na loď nic nepůsobí)
+  const brake = atm < 0.3 ? keyS : (keyS && j.th <= 0.001);
+  _ja.addScaledVector(_jF, JET.T * (boost ? JET.boostK : (j.th * atm + (keyW ? 1 : 0) * (1 - atm))));
+  // odpor jen v atmosféře
+  _ja.addScaledVector(v, -0.30 * atm);
+  // atmosféra: rychlost se stáčí za nosem + vztlak proti gravitaci
+  if (atm > 0.02 && sp > 2) {
+    const k = 1 - Math.exp(-2.6 * atm * dt);
+    _jd.copy(v).divideScalar(sp).lerp(_jF, k).normalize(); v.copy(_jd).multiplyScalar(sp);
+    _ja.addScaledVector(_jU, Math.min(1.1, (sp / 58) * (sp / 58)) * atm * gmag * 0.96);
+  }
+  if (assist && atm < 0.3 && !keyW && !boost && sp > 0.01) v.multiplyScalar(Math.exp(-1.7 * dt));      // stabilizace: bez vstupu se loď ve vesmíru zastaví
+  if (brake && sp > 0.01) { const dv = 30 * dt; if (sp <= dv) v.set(0, 0, 0); else v.multiplyScalar(1 - dv / sp); }
+  v.addScaledVector(_ja, dt);
+  const cap = atm > 0.3 ? (boost ? JET.capBoost : JET.capAtm) : JET.capSpace, vl = v.length();
+  if (vl > cap) v.multiplyScalar(1 - Math.min(1, 4 * dt) * (1 - cap / vl));
+  p.addScaledVector(v, dt);
+  // pád při malé rychlosti v atmosféře (nos klesá)
+  if (atm > 0.5 && !j.grounded && sp < 30) rotLocal(j, (1 - sp / 30) * 0.35 * dt, 0, 0);
+  if (j === P.jet) { jetInfo.alt = nd; jetInfo.g = gmag; jetInfo.pl = near.name; jetInfo.atm = atm; jetInfo.near = near; }
+
+  // --- kolize ---
+  _jd.copy(p).sub(sunMesh.position); if (_jd.length() < SUN_RADIUS + 5) return 'sun';
+  let touching = false;
+  for (let i = 0; i < 2; i++) {
+    const pl = PLANETS[i]; _jd.copy(p).sub(pl.c); const r = _jd.length();
+    if (i === 0) {
+      if (r - G < 60) { if (blockedPoint(p)) return 'build'; _jtp.copy(p).addScaledVector(_jF, 3); if (blockedPoint(_jtp)) return 'build'; }
+    }
+    const gr = pl.r + (i === 0 ? 0.06 : 0) + JET.gearH;
+    if (r > gr) continue;
+    _jup.copy(_jd).divideScalar(r);
+    if (i === 0) {
+      if (landSD(_jup) < 0.4) { if (r < WATER_R + 1.2) return 'water'; continue; }
+    }
+    const vr = v.dot(_jup), hs = Math.sqrt(Math.max(0, v.lengthSq() - vr * vr));
+    if (-vr > 15 || (hs > 75 && -vr > 5) || (_jU.dot(_jup) < 0.2 && v.length() > 12) || (_jF.dot(_jup) < -0.4 && v.length() > 15)) return 'ground';
+    // dotek se zemí: přistání / pojíždění
+    p.copy(pl.c).addScaledVector(_jup, gr);
+    if (vr < 0) v.addScaledVector(_jup, -vr);
+    touching = true; j.grounded = true; j.onPl = i;
+    v.multiplyScalar(Math.exp(-(0.18 + (j.th < 0.05 ? 0.7 : 0) + (brake ? 1.4 : 0)) * dt));
+    if (kPitch > 0.2 && hs > 30) { v.addScaledVector(_jup, 4); }       // vzlet
+    else {
+      _jtp.copy(_jF); _jtp.addScaledVector(_jup, -_jtp.dot(_jup));
+      if (_jtp.lengthSq() < 0.01) anyTangent(_jup, _jtp);
+      _jtp.normalize(); _jl.crossVectors(_jup, _jtp); _basis.makeBasis(_jl, _jup, _jtp); _jtq.setFromRotationMatrix(_basis);
+      j.q.slerp(_jtq, 1 - Math.exp(-5 * dt));
+    }
+  }
+  if (!touching) j.grounded = false;
+  return null;
+}
+
+function updateJet(dt) {
+  const j = P.jet, K = ctl.keys;
+  const interact = ctl.interactPressed; ctl.interactPressed = false; ctl.jumpPressed = false;
+  // myš / dotyk / šipky = řízení
+  const freeLook = !ctl.locked && !ctl.lockMode && !isTouch;
+  if (freeLook && lmx !== null && mouseIn) {
+    const ex = lmx / innerWidth, ey = lmy / innerHeight;
+    if (ex < 0.06) ctl.lookDX -= (0.06 - ex) / 0.06 * dt * 700; else if (ex > 0.94) ctl.lookDX += (ex - 0.94) / 0.06 * dt * 700;
+    if (ey < 0.05) ctl.lookDY -= (0.05 - ey) / 0.05 * dt * 500; else if (ey > 0.95) ctl.lookDY += (ey - 0.95) / 0.05 * dt * 500;
+  }
+  if (freeLook !== lastFreeLook) { lastFreeLook = freeLook; document.body.style.cursor = freeLook ? 'crosshair' : ''; }
+  const sens = isTouch ? 0.0042 : 0.0030;
+  const mdx = clamp(ctl.lookDX * sens, -0.15, 0.15), mdy = clamp(ctl.lookDY * sens, -0.15, 0.15);
+  ctl.lookDX = ctl.lookDY = 0;
+  if (interact) {
+    if (j.grounded && j.vel.length() < 7) { leaveJet(false); return; }
+    bailOut(j); return;
+  }
+  // klávesy
+  let pIn = ((K.ArrowDown ? 1 : 0) - (K.ArrowUp ? 1 : 0)) + ctl.stick.y;
+  let yIn = ((K.ArrowLeft ? 1 : 0) - (K.ArrowRight ? 1 : 0)) + ((K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0)) + ((K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) * 0.5 - ctl.stick.x;
+  const rIn = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + ctl.stick.x * 0.8;
+  const boost = !!(K.Space || K.ShiftLeft || K.ShiftRight || ctl.jumpHeld);
+  if (K.KeyW) j.th = Math.min(1, j.th + 0.7 * dt);
+  if (K.KeyS) j.th = Math.max(0, j.th - 0.9 * dt);
+  if (isTouch) { if (ctl.jumpHeld) j.th = Math.max(j.th, 0.75); if (ctl.stick.y > 0.85) j.th = Math.max(0, j.th - 0.9 * dt); }
+  if (K.KeyC && !jetCPrev) { jetAssist = !jetAssist; toast(t(jetAssist ? 'jetAsOn' : 'jetAsOff'), 1800); }
+  jetCPrev = !!K.KeyC;
+  // natočení
+  let ax = pIn * 1.5 * dt + mdy, ay = yIn * 0.95 * dt - mdx, az = rIn * 2.3 * dt + mdx * 0.45;
+  if (!j.grounded && jetInfo.atm > 0.3 && Math.abs(rIn) < 0.05 && Math.abs(mdx) < 0.002) {     // automatické srovnání náklonu
+    _jd.copy(j.pos).sub(jetInfo.near.c).normalize(); _jF.set(0, 0, 1).applyQuaternion(j.q); _jU.set(0, 1, 0).applyQuaternion(j.q);
+    _jtp.copy(_jd).addScaledVector(_jF, -_jd.dot(_jF));
+    if (_jtp.lengthSq() > 0.08) { _jtp.normalize(); az += signedAngle(_jU, _jtp, _jF) * (1 - Math.exp(-1.1 * jetInfo.atm * dt)); }
+  }
+  if (j.grounded && j.vel.length() < 25) { ax = 0; ay = ay * 0.5; az = 0; }
+  rotLocal(j, ax, ay, az);
+  j.bank += ((-ay / Math.max(dt, 1e-3) * 0.4 + 0) - j.bank) * Math.min(1, dt * 5);
+  j.body.rotation.z = clamp(j.bank, -0.7, 0.7);
+  // fyzika (podkroky, aby nic neprolétlo)
+  const n = clamp(Math.ceil(j.vel.length() * dt / 2.5), 1, 8), h = dt / n;
+  let crash = null;
+  for (let i = 0; i < n && !crash; i++) crash = stepJet(j, h, boost, !!K.KeyS || (isTouch && ctl.stick.y > 0.85), !!K.KeyW, -pIn - mdy * 8);
+  if (crash) { crashJet(j, crash); return; }
+  // zbraně
+  j.fireCd -= dt;
+  if (ctl.fire && j.fireCd <= 0) {
+    j.fireCd = 0.07; _jF.set(0, 0, 1).applyQuaternion(j.q); _jl.set(1, 0, 0).applyQuaternion(j.q);
+    const sp = 170 + Math.max(0, j.vel.dot(_jF));
+    for (const s of [1.6, -1.6]) { _jd.copy(j.pos).addScaledVector(_jF, 3.2).addScaledVector(_jl, s); fireBullet(_jd, _jF, 'p', 14, sp); }
+    netShot(_jd, _jF); SFX.shot(0.5);
+  }
+  syncJetMesh(j);
+  const fs = boost ? 1.8 : 0.35 + j.th * 1.0;
+  for (const f of j.flames) { f.visible = j.th > 0.02 || boost; f.scale.set(1, 1, fs * (0.9 + Math.random() * 0.2)); }
+  // hráč sleduje stíhačku (kvůli AI, radaru a streamování)
+  P.pos.copy(j.pos); P.dir.copy(j.pos).normalize(); P.h = j.pos.length() - G; P.vh = 0;
+  _jF.set(0, 0, 1).applyQuaternion(j.q); P.fwd.copy(_jF); flatten(P.fwd, P.dir); if (P.fwd.lengthSq() < 1e-6) P.fwd.copy(_jF); P.fwd.normalize();
+  jetInfo.spd = j.vel.length();
+  SFX.engine(true, clamp(jetInfo.spd / 160 * 0.5 + j.th * 0.5 + (boost ? 0.2 : 0), 0, 1));
+}
+
+function jetCamera(dt) {
+  const j = P.jet;
+  _jF.set(0, 0, 1).applyQuaternion(j.q); _jU.set(0, 1, 0).applyQuaternion(j.q);
+  if (!jc.init) { jc.f.copy(_jF); jc.u.copy(_jU); jc.init = true; }
+  jc.f.lerp(_jF, 1 - Math.exp(-7 * dt)).normalize();
+  jc.u.lerp(_jU, 1 - Math.exp(-4 * dt)); jc.u.addScaledVector(jc.f, -jc.u.dot(jc.f)).normalize();
+  const sp = j.vel.length(), dist = 12.5 + Math.min(6, sp * 0.03);
+  camPos.copy(j.pos).addScaledVector(jc.f, -dist).addScaledVector(jc.u, 3.4);
+  if (j.grounded && j.onPl === 0 && camPos.length() < G + 1.3) camPos.setLength(G + 1.3);
+  if (j.grounded && j.onPl === 1 && camPos.distanceTo(PL2.c) < PL2.r + 1.3) camPos.sub(PL2.c).setLength(PL2.r + 1.3).add(PL2.c);
+  camera.position.copy(camPos); camera.up.copy(jc.u);
+  _p2.copy(j.pos).addScaledVector(jc.f, 24); camera.lookAt(_p2); camera.updateMatrixWorld(); camera.getWorldDirection(camDir);
+  const fov = 68 + Math.min(20, sp * 0.12);
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 5)); camera.updateProjectionMatrix(); }
+  // pro radar: směr kamery tečně k planetě
+  _jd.copy(j.pos).normalize(); camFwd.copy(jc.f).addScaledVector(_jd, -jc.f.dot(_jd)); if (camFwd.lengthSq() < 1e-4) camFwd.copy(P.fwd); camFwd.normalize();
+  updateFog(altAbove(j.pos));
+  sky.position.copy(camPos); updateSky(dt); updateStreaming(dt);
+}
+function altAbove(pos) { let a = 1e9; for (const pl of PLANETS) a = Math.min(a, pos.distanceTo(pl.c) - pl.r); return a; }
+function updateFog(alt) { scene.fog.density = 0.0065 * clamp(1 - (alt - 40) / 160, 0, 1); }
+
+/* --- seskok z letadla, volný pád a padák --- */
+const FALL = { kFree: 0.43, kChute: 3.4, safe: 16, safeWater: 26 };
+const gravInfo = { g: 0, atm: 0, near: null, nd: 0 }, _fa = new V3();
+function gravAt(pos, out) {
+  out.set(0, 0, 0); let g = 0, atm = 0, near = PLANETS[0], nd = 1e9;
+  for (const pl of PLANETS) {
+    _jd.copy(pl.c).sub(pos); const r = _jd.length();
+    const k = gFac((r - pl.r) / (pl.rg - pl.r)) * pl.g0;
+    if (k > 0 && r > 1e-3) { out.addScaledVector(_jd, k / r); g += k; }
+    const a = clamp((pl.atm - r) / 80, 0, 1); if (a > atm) atm = a;
+    if (r - pl.r < nd) { nd = r - pl.r; near = pl; }
+  }
+  gravInfo.g = g; gravInfo.atm = atm; gravInfo.near = near; gravInfo.nd = nd; return gravInfo;
+}
+const chuteMesh = (() => {
+  const g = new THREE.Group();
+  const can = new THREE.Mesh(new THREE.SphereGeometry(2.4, 14, 7, 0, TAU, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xff4fa3, emissive: 0x4a0f2c, side: THREE.DoubleSide }));
+  can.scale.y = 0.75; g.add(can);
+  const pts = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; pts.push(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4, 0, -2.0, 0); }
+  const ln = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: 0xeeeeee }));
+  g.add(ln); g.position.y = 4.3; g.visible = false; P.mesh.add(g); return g;
+})();
+function bailOut(j) {
+  _jU.set(0, 1, 0).applyQuaternion(j.q);
+  P.jet = null; j.free = true; j.th = 0;
+  P.fall = { vel: j.vel.clone().addScaledVector(_jU, 9), pos: j.pos.clone().addScaledVector(_jU, 2.8), chute: 0, want: false, lost: 0 };
+  P.mesh.visible = true; P.vh = 0; P.speedNow = 0; bindCam(P);
+  document.body.classList.add('driving', 'flying'); document.body.classList.remove('foot');
+  SFX.engine(false, 0); toast(t('jetBail'), 3800);
+}
+function fallContact(pos) {
+  for (let i = 0; i < 2; i++) {
+    const pl = PLANETS[i]; _jd.copy(pos).sub(pl.c); const r = _jd.length();
+    if (i === 0) {
+      if (r - G < 60 && blockedPoint(pos)) return 3;
+      if (r <= G) { _jd.divideScalar(r); if (landSD(_jd) >= 0.4) return 1; if (r <= WATER_R + 0.3) return 2; }
+    } else if (r <= pl.r + 0.06) return 1;
+  }
+  return 0;
+}
+function placeFallPlayer(f) {          // vyjádří polohu volného pádu pomocí dir / rad / cen / h (stejně jako chůze)
+  const near = gravInfo.near || PLANETS[0], home = near === PLANETS[0];
+  _jup.copy(f.pos).sub(near.c); const r = _jup.length(); _jup.divideScalar(r || 1);
+  const gr = home ? G : near.r + 0.06;
+  P.dir.copy(_jup); P.h = r - gr; P.vh = 0;
+  if (home) { P.cen = null; P.rad = 0; P.pl = 0; } else { P.cen = near.c; P.rad = gr; P.pl = 1; }
+  P.fwd.copy(camFwd); flatten(P.fwd, P.dir); if (P.fwd.lengthSq() < 1e-6) anyTangent(P.dir, P.fwd); P.fwd.normalize();
+  syncEnt(P);
+}
+function landFromFall(kind) {
+  const f = P.fall; P.fall = null; chuteMesh.visible = false;
+  f.pos.copy(P.pos); placeFallPlayer(f); P.h = 0; P.vh = 0; syncEnt(P);
+  document.body.classList.remove('driving', 'flying'); document.body.classList.add('foot');
+  P.pm.legL.rotation.x = P.pm.legR.rotation.x = 0;
+  camFwd.copy(P.fwd); bindCam(P); camPitch = 0.28;
+}
+function updateFall(dt, mx, my, jump, interact) {
+  const f = P.fall, v = f.vel, pos = f.pos;
+  if (jump) f.want = true;                       // mezerník otevře padák
+  if (interact && f.want) f.want = false;        // F ho zavře
+  f.chute += ((f.want ? 1 : 0) - f.chute) * Math.min(1, dt * (f.want ? 1.7 : 4));
+  const gi = gravAt(pos, _fa);
+  const k = gi.atm * (FALL.kFree + (FALL.kChute - FALL.kFree) * f.chute);
+  _fa.addScaledVector(v, -k);
+  _jup.copy(pos).sub(gi.near.c).normalize();
+  if (gi.atm > 0.05 && (mx || my)) {              // řízení ve vzduchu
+    _cr.crossVectors(camFwd, _jup).normalize(); _jtp.copy(camFwd).multiplyScalar(my).addScaledVector(_cr, mx); flatten(_jtp, _jup);
+    if (_jtp.lengthSq() > 1e-4) _fa.addScaledVector(_jtp.normalize(), 7 + 19 * f.chute);
+  }
+  v.addScaledVector(_fa, dt);
+  const n = clamp(Math.ceil(v.length() * dt / 2), 1, 10), h = dt / n; let contact = 0;
+  for (let i = 0; i < n && !contact; i++) { pos.addScaledVector(v, h); contact = fallContact(pos); }
+  if (contact) {
+    const sp = v.length(), lim = contact === 2 ? FALL.safeWater : FALL.safe;
+    P.fall.pos.copy(pos); placeFallPlayer(f);
+    if (sp > lim) { P.fall = null; chuteMesh.visible = false; toast(t('fallDead'), 3000); P.health = 0; die('wasted'); return; }
+    landFromFall(contact); return;
+  }
+  if (gi.nd > 400 && gi.g < 0.2) { f.lost += dt; if (f.lost > 45) { P.fall = null; chuteMesh.visible = false; toast(t('fallLost'), 3000); P.health = 0; die('wasted'); return; } } else f.lost = 0;
+  placeFallPlayer(f);
+  chuteMesh.visible = f.chute > 0.04; chuteMesh.scale.setScalar(0.25 + 0.75 * f.chute);
+  const sw = f.chute > 0.5 ? 0.15 : Math.sin(state.t * 9) * 0.6;
+  P.pm.legL.rotation.x = sw; P.pm.legR.rotation.x = -sw;
+  fallInfo.alt = gi.nd; fallInfo.spd = v.length(); fallInfo.chute = f.want;
+}
+const fallInfo = { alt: 0, spd: 0, chute: false };
+function updateFreeJets(dt) {
+  for (const j of jets) {
+    if (!j.free) continue;
+    const n = clamp(Math.ceil(j.vel.length() * dt / 2.5), 1, 8), h = dt / n; let crash = null;
+    for (let i = 0; i < n && !crash; i++) crash = stepJet(j, h, false, false, false, 0);
+    if (crash) { crashJet(j, crash); j.free = false; continue; }
+    syncJetMesh(j); for (const fl of j.flames) fl.visible = false;
+    if (j.grounded && j.vel.length() < 3) { j.free = false; j.vel.set(0, 0, 0); }
+  }
+}
+
+
+/* ====================================================================
+   20) MULTIPLAYER (WebRTC přes PeerJS): server běží na hráči, hostitel = hvězda
+   - Server = pevný název "slotu" (neonplaneta-v1-srv-N). Kdo drží název, je hostitel.
+   - Seznam serverů: klient zkusí sloty 0..9 a ptá se, kdo odpoví.
+   - Když hostitel zmizí, nejstarší zbylý hráč převezme stejný název a ostatní se k němu znovu připojí.
+   - Svět (ostrovy, silnice, domy) je ze stejného seedu u všech; NPC a policie jsou u každého lokální.
+   ==================================================================== */
+const NET_MAX = 50, NET_SLOTS = 10, NET_PREFIX = 'neonplaneta-v1-srv-', SNAP_HZ = 12, SNAP_RANGE = 450;
+const NET = {
+  mode: 'off', peer: null, hostPeer: null, conn: null, conns: new Map(), states: new Map(), rx: new Map(),
+  myId: 0, hostId: 0, slot: -1, roster: new Map(), nextId: 1, seqN: 0, epoch: 0, mySeq: 0, lastRx: 0,
+  sendT: 0, snapT: 0, migrating: false, claiming: false, connecting: false, migT0: 0, migTick: 0, rank: 0, pendingFail: null,
+  name: '', style: null, probe: null
+};
+const remotes = new Map();
+let netBrokerParam = (function () { try { const q = new URLSearchParams(location.search).get('broker'); if (q) { localStorage.setItem('np_broker', q); return q; } return localStorage.getItem('np_broker') || ''; } catch (e) { return ''; } })();
+const netPeerOpts = () => {
+  const o = { debug: 0 };
+  if (netBrokerParam && netBrokerParam !== 'default') { const m = /^(?:(https?):\/\/)?([^:/]+)(?::(\d+))?(\/.*)?$/.exec(netBrokerParam); if (m) { o.host = m[2]; o.secure = m[1] ? m[1] === 'https' : true; o.port = m[3] ? +m[3] : (o.secure ? 443 : 80); if (m[4]) o.path = m[4]; } }
+  return Object.assign(o, window.NP_PEER_OPTS || {});
+};
+let netLastErr = '';
+const netAvail = () => typeof Peer !== 'undefined';
+const r3 = (v, k) => Math.round(v * k) / k;
+const cleanName = s => String(s || '').replace(/[<>&"]/g, '').trim().slice(0, 14) || ('Hráč' + rint(100, 999));
+const mkStyle = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKINS), hair: pick(HAIRS) });
+
+/* --- vzhled hráče (vlastní model se vymění za barvy, které vidí ostatní) --- */
+function applyPlayerStyle(st) {
+  scene.remove(P.pm.group);
+  const pm = makePedMesh({ shirt: st.shirt, pants: st.pants, skin: st.skin, hair: st.hair, glasses: true, gun: true });
+  scene.add(pm.group); P.pm = pm; P.mesh = pm.group; syncEnt(P);
+}
+function makeRemoteCarMesh(color) {
+  const g = new THREE.Group(), tl = new THREE.Group(); g.add(tl);
+  tl.add(new THREE.Mesh(carGeoms.civ.body, carMat(color)), new THREE.Mesh(carGeoms.civ.detail, matVC), new THREE.Mesh(carGeoms.civ.glow, matBasicVC));
+  return g;
+}
+const tagLayer = (() => { const d = document.createElement('div'); d.id = 'ntags'; $('hud').appendChild(d); return d; })();
+function getRemote(id) {
+  let R = remotes.get(id); if (R) return R;
+  const info = NET.roster.get(id) || { name: 'Hráč', style: mkStyle() };
+  const st = info.style || mkStyle();
+  const pm = makePedMesh({ shirt: st.shirt, pants: st.pants, skin: st.skin, hair: st.hair, glasses: true, gun: true });
+  const root = new THREE.Group(); root.add(pm.group); scene.add(root);
+  const tag = document.createElement('div'); tag.className = 'ntag'; tag.textContent = info.name; tagLayer.appendChild(tag);
+  R = { id, name: info.name, pm, root, car: null, carCol: -1, dir: new V3(), fwd: new V3(), tdir: new V3(), tfwd: new V3(), h: 0, th: 0, veh: false, spd: 0, phase: 0, pos: new V3(), d2: 1e9, tag, init: false, seen: 0 };
+  remotes.set(id, R); return R;
+}
+function dropRemote(id) {
+  const R = remotes.get(id); if (!R) return;
+  scene.remove(R.root); if (R.car) scene.remove(R.car); if (R.jmesh) scene.remove(R.jmesh); R.tag.remove(); remotes.delete(id);
+}
+function clearRemotes() { for (const id of [...remotes.keys()]) dropRemote(id); }
+
+/* --- roster --- */
+const rosterArr = () => [...NET.roster.values()].map(r => [r.id, r.name, r.seq, [r.style.shirt, r.style.pants, r.style.skin, r.style.hair]]);
+function applyRoster(list) {
+  NET.roster = new Map();
+  for (const e of list) NET.roster.set(e[0], { id: e[0], name: e[1], seq: e[2], style: { shirt: e[3][0], pants: e[3][1], skin: e[3][2], hair: e[3][3] } });
+  const me = NET.roster.get(NET.myId); if (me) NET.mySeq = me.seq;
+  for (const id of [...remotes.keys()]) if (!NET.roster.has(id)) dropRemote(id);
+  for (const [id, r] of NET.roster) if (id !== NET.myId) { const R = getRemote(id); R.name = r.name; R.tag.textContent = r.name; }
+}
+function broadcastRoster() {
+  const m = { t: 'roster', r: rosterArr() };
+  for (const c of NET.conns.values()) { try { c.send(m); } catch (e) {} }
+  for (const id of [...remotes.keys()]) if (!NET.roster.has(id)) dropRemote(id);
+  for (const [id, r] of NET.roster) if (id !== NET.myId) { const R = getRemote(id); R.name = r.name; R.tag.textContent = r.name; }
+}
+
+/* --- stav hráče --- */
+function localState() {
+  if (P.jet) {
+    const j = P.jet;
+    return [r3(P.dir.x, 1e4), r3(P.dir.y, 1e4), r3(P.dir.z, 1e4), r3(P.fwd.x, 1e3), r3(P.fwd.y, 1e3), r3(P.fwd.z, 1e3), 0, r3(j.vel.length(), 10), 2, 0,
+      r3(j.pos.x, 10), r3(j.pos.y, 10), r3(j.pos.z, 10), r3(j.q.x, 1e3), r3(j.q.y, 1e3), r3(j.q.z, 1e3), r3(j.q.w, 1e3)];
+  }
+  const F = P.vehicle || P;
+  return [r3(F.dir.x, 1e4), r3(F.dir.y, 1e4), r3(F.dir.z, 1e4), r3(F.fwd.x, 1e3), r3(F.fwd.y, 1e3), r3(F.fwd.z, 1e3),
+    r3(P.vehicle ? 0 : P.h, 100), r3(P.vehicle ? P.vehicle.speed : P.speedNow, 10), P.vehicle ? 1 : 0, P.vehicle ? P.vehicle.bodyColor : 0, P.pl || 0];
+}
+function applyState(id, d, at) {
+  const R = getRemote(id);
+  R.tdir.set(d[0], d[1], d[2]).normalize(); R.tfwd.set(d[3], d[4], d[5]); R.th = d[6]; R.spd = d[7]; R.veh = d[8] === 1; R.jet = d[8] === 2; R.pl = d[10] || 0;
+  if (R.jet) {
+    if (!R.jmesh) { R.jmesh = makeJetMesh().group; scene.add(R.jmesh); R.tpos = new V3(d[10], d[11], d[12]); R.tq = new THREE.Quaternion(d[13], d[14], d[15], d[16]); R.jpos = R.tpos.clone(); R.jq = R.tq.clone(); }
+    R.tpos.set(d[10], d[11], d[12]); R.tq.set(d[13], d[14], d[15], d[16]);
+  }
+  if (R.veh && d[9] !== R.carCol) {
+    if (R.car) scene.remove(R.car);
+    R.car = makeRemoteCarMesh(d[9]); R.carCol = d[9]; scene.add(R.car);
+  }
+  if (!R.init) { R.dir.copy(R.tdir); R.fwd.copy(R.tfwd); R.h = R.th; R.init = true; }
+  R.seen = at;
+}
+function placeMesh(m, dir, fwd, pos) {
+  _left.crossVectors(dir, fwd); _basis.makeBasis(_left, dir, fwd);
+  m.quaternion.setFromRotationMatrix(_basis); m.position.copy(pos);
+}
+const _nv3 = new V3();
+function updateRemotes(dt) {
+  const k = 1 - Math.exp(-12 * dt), now = performance.now();
+  for (const R of remotes.values()) {
+    if (!R.init) { R.root.visible = false; if (R.car) R.car.visible = false; continue; }
+    if (R.jet && R.jmesh) {
+      R.jpos.lerp(R.tpos, k); R.jq.slerp(R.tq, k); R.pos.copy(R.jpos); R.d2 = R.pos.distanceToSquared(P.pos);
+      R.root.visible = false; if (R.car) R.car.visible = false;
+      R.jmesh.visible = now - R.seen < 8000; R.jmesh.position.copy(R.jpos); R.jmesh.quaternion.copy(R.jq);
+      continue;
+    } else if (R.jmesh) R.jmesh.visible = false;
+    R.dir.lerp(R.tdir, k).normalize(); R.fwd.lerp(R.tfwd, k); flatten(R.fwd, R.dir).normalize();
+    R.h += (R.th - R.h) * k;
+    if (R.pl === 1) R.pos.copy(R.dir).multiplyScalar(PL2.r + 0.06 + R.h).add(PL2.c); else R.pos.copy(R.dir).multiplyScalar(G + R.h);
+    R.d2 = R.pos.distanceToSquared(P.pos);
+    const vis = R.d2 < 320 * 320 && now - R.seen < 8000;
+    R.root.visible = vis && !R.veh; if (R.car) R.car.visible = vis && R.veh;
+    if (!vis) continue;
+    if (R.veh && R.car) placeMesh(R.car, R.dir, R.fwd, R.pos);
+    else {
+      placeMesh(R.root, R.dir, R.fwd, R.pos);
+      R.phase += Math.abs(R.spd) * dt * 1.7; const sw = Math.sin(R.phase) * 0.8 * Math.min(1, Math.abs(R.spd) / 5);
+      R.pm.legL.rotation.x = sw; R.pm.legR.rotation.x = -sw;
+    }
+  }
+}
+function updateTags() {
+  for (const R of remotes.values()) {
+    const jv = !!(R.jmesh && R.jmesh.visible);
+    let show = R.init && R.d2 < (jv ? 400 * 400 : 90 * 90) && R.root.visible !== undefined && (R.root.visible || (R.car && R.car.visible) || jv);
+    if (show) {
+      if (jv) _nv3.copy(R.pos).addScaledVector(_t3.copy(R.pos).normalize(), 4); else _nv3.copy(R.pos).addScaledVector(R.dir, R.veh ? 2.4 : 2.5);
+      _nv3.project(camera);
+      if (_nv3.z > 1 || Math.abs(_nv3.x) > 1.1 || Math.abs(_nv3.y) > 1.1) show = false;
+      else R.tag.style.transform = 'translate(' + ((_nv3.x + 1) / 2 * innerWidth) + 'px,' + ((1 - _nv3.y) / 2 * innerHeight) + 'px) translate(-50%,-100%)';
+    }
+    R.tag.style.display = show ? 'block' : 'none';
+  }
+}
+
+/* --- hostitel --- */
+function hostSendSnaps() {
+  const mine = NET.states.get(NET.myId);
+  for (const [id, conn] of NET.conns) {
+    const cs = NET.states.get(id); if (!cs) { try { conn.send({ t: 'snap', p: [] }); } catch (e) {} continue; }
+    const out = [];
+    for (const [oid, st] of NET.states) {
+      if (oid === id) continue;
+      const dd = cs[0] * st[0] + cs[1] * st[1] + cs[2] * st[2];
+      if (st[8] !== 2 && cs[8] !== 2 && ((st[10] || 0) !== (cs[10] || 0) || Math.acos(clamp(dd, -1, 1)) * (cs[10] ? PL2.r : G) > SNAP_RANGE)) continue;
+      out.push([oid, ...st]);
+    }
+    try { conn.send({ t: 'snap', p: out }); } catch (e) {}
+  }
+}
+function hostAccept(conn) {
+  conn.on('data', m => hostData(conn, m));
+  conn.on('close', () => { if (conn.__id) hostDrop(conn.__id); });
+  conn.on('error', () => {});
+}
+function hostDrop(id) {
+  if (!NET.roster.has(id) && !NET.conns.has(id)) return;
+  const nm = NET.roster.get(id); NET.conns.delete(id); NET.states.delete(id); NET.rx.delete(id); NET.roster.delete(id);
+  broadcastRoster(); if (nm) toast(nm.name + ' ' + t('netLeft'), 1600);
+}
+function hostData(conn, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'probe') { try { conn.send({ t: 'info', n: NET.roster.size, max: NET_MAX, epoch: NET.epoch }); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); return; }
+  if (m.t === 'hello') {
+    if (conn.__id) return;
+    let id = m.id | 0; const old = NET.roster.get(id);
+    const ok = id && (!old || old.pending) && !NET.conns.has(id);
+    if (!(ok && old) && NET.roster.size >= NET_MAX) { try { conn.send({ t: 'full' }); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); return; }
+    if (!ok) id = NET.nextId++; else NET.nextId = Math.max(NET.nextId, id + 1);
+    const rs = mkStyle(), st = Array.isArray(m.style) ? m.style : [rs.shirt, rs.pants, rs.skin, rs.hair];
+    conn.__id = id; NET.conns.set(id, conn); NET.rx.set(id, performance.now());
+    NET.roster.set(id, { id, name: cleanName(m.name), seq: (ok && old ? old.seq : (m.seq || ++NET.seqN)), style: { shirt: st[0], pants: st[1], skin: st[2], hair: st[3] } });
+    NET.seqN = Math.max(NET.seqN, NET.roster.get(id).seq);
+    try { conn.send({ t: 'welcome', id, epoch: NET.epoch, slot: NET.slot, hostId: NET.myId, r: rosterArr() }); } catch (e) {}
+    broadcastRoster(); toast(NET.roster.get(id).name + ' ' + t('netJoined'), 1600);
+    return;
+  }
+  const id = conn.__id; if (!id) return;
+  NET.rx.set(id, performance.now());
+  if (m.t === 'st') { NET.states.set(id, m.d); applyState(id, m.d, performance.now()); }
+  else if (m.t === 'shot') { netShotRecv(id, m.o, m.v); for (const [oid, c] of NET.conns) if (oid !== id) { try { c.send({ t: 'shot', id, o: m.o, v: m.v }); } catch (e) {} } }
+  else if (m.t === 'bye') hostDrop(id);
+}
+function becomeHost(slot, pr, fresh) {
+  NET.mode = 'host'; NET.hostPeer = pr; NET.slot = slot; NET.hostId = NET.myId = fresh ? 1 : NET.myId;
+  NET.conns = new Map(); NET.states = new Map(); NET.rx = new Map(); NET.migrating = false; NET.claiming = false;
+  if (fresh) { NET.nextId = 2; NET.seqN = 1; NET.mySeq = 1; NET.epoch = Date.now(); NET.roster = new Map(); }
+  else { // převzetí po výpadku: ostatní čekají na opětovné připojení
+    NET.nextId = 1; for (const id of NET.roster.keys()) NET.nextId = Math.max(NET.nextId, id + 1);
+    for (const [id, r] of NET.roster) if (id !== NET.myId) { r.pending = true; }
+    NET.pendT0 = performance.now();
+  }
+  NET.roster.set(NET.myId, { id: NET.myId, name: NET.name, seq: NET.mySeq || 1, style: NET.style });
+  skyEpoch = NET.epoch;
+  pr.on('connection', hostAccept);
+  pr.on('disconnected', () => { if (pr.__dead) return; try { pr.reconnect(); } catch (e) {} });
+  pr.on('error', () => {});
+  broadcastRoster();
+}
+function claimSlot(slot, cb) {
+  let pr; try { pr = new Peer(NET_PREFIX + slot, netPeerOpts()); } catch (e) { cb(false, 'error'); return; }
+  let done = false;
+  pr.on('open', () => { if (done) return; done = true; cb(true, pr); });
+  pr.on('error', e => { if (done) return; done = true; netLastErr = e && e.type || 'error'; try { pr.destroy(); } catch (x) {} cb(false, e && e.type || 'error'); });
+  setTimeout(() => { if (!done) { done = true; try { pr.destroy(); } catch (x) {} cb(false, 'timeout'); } }, 9000);
+}
+function createServer(done) {
+  const tryS = s => {
+    if (s >= NET_SLOTS) { done(false); return; }
+    claimSlot(s, (ok, pr) => {
+      if (ok) { becomeHost(s, pr, true); done(true); }
+      else if (pr === 'unavailable-id') tryS(s + 1);
+      else done(false);
+    });
+  };
+  tryS(0);
+}
+
+/* --- klient --- */
+function ensureClientPeer(cb, fail) {
+  if (NET.peer && !NET.peer.destroyed && NET.peer.open) { cb(NET.peer); return; }
+  if (NET.peer && !NET.peer.destroyed && !NET.peer.disconnected) { NET.peer.once('open', () => cb(NET.peer)); return; }
+  let pr; try { pr = new Peer(undefined, netPeerOpts()); } catch (e) { fail && fail(); return; }
+  NET.peer = pr;
+  pr.on('open', () => cb(pr));
+  pr.on('error', e => { if (e && e.type === 'peer-unavailable' && NET.pendingFail) NET.pendingFail(); else if (e && /network|server|socket|browser/.test(e.type || '')) { if (fail) fail(); } });
+  pr.on('disconnected', () => { if (pr.__dead) return; try { pr.reconnect(); } catch (e) {} });
+}
+function connectToSlot(slot, hello, done) {
+  let finished = false, joined = false, conn = null;
+  const fin = (ok, why) => { if (finished) return; finished = true; NET.pendingFail = null; if (!ok && conn) { try { conn.close(); } catch (e) {} } done(ok, why, conn); };
+  ensureClientPeer(peer => {
+    conn = peer.connect(NET_PREFIX + slot, { serialization: 'json', reliable: true });
+    NET.pendingFail = () => fin(false, 'none');
+    conn.on('open', () => { try { conn.send(hello); } catch (e) {} });
+    conn.on('data', m => {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'welcome' && !joined) {
+        if (NET.mode === 'host') { fin(false, 'self'); return; }   // spojení na vlastní server (po převzetí)
+        joined = true; NET.conn = conn; NET.mode = 'client'; NET.myId = m.id; NET.hostId = m.hostId; NET.slot = m.slot; NET.epoch = m.epoch; skyEpoch = m.epoch;
+        NET.lastRx = performance.now(); NET.migrating = false; applyRoster(m.r); fin(true);
+      } else if (m.t === 'full') fin(false, 'full');
+      else if (joined) clientData(m);
+    });
+    conn.on('error', () => fin(false, 'err'));
+    conn.on('close', () => { if (!joined) fin(false, 'closed'); else if (NET.conn === conn) onHostLost(); });
+    setTimeout(() => fin(false, 'timeout'), 7000);
+  }, () => fin(false, 'broker'));
+}
+function clientData(m) {
+  NET.lastRx = performance.now();
+  if (m.t === 'snap') { const now = performance.now(); for (const e of m.p) applyState(e[0], e.slice(1), now); }
+  else if (m.t === 'roster') applyRoster(m.r);
+  else if (m.t === 'shot') netShotRecv(m.id, m.o, m.v);
+  else if (m.t === 'bye') onHostLost();
+}
+function onHostLost() {
+  if (NET.mode !== 'client') return;
+  NET.mode = 'migrating'; NET.migrating = true; NET.migT0 = performance.now(); NET.migTick = 0; NET.claiming = false;
+  try { NET.conn && NET.conn.close(); } catch (e) {} NET.conn = null;
+  NET.roster.delete(NET.hostId); dropRemote(NET.hostId);
+  const order = [...NET.roster.values()].sort((a, b) => a.seq - b.seq).map(r => r.id);
+  NET.rank = Math.max(0, order.indexOf(NET.myId));
+  toast(t('netHostLost'), 2600);
+}
+function migrationTick() {
+  const now = performance.now(), el = now - NET.migT0;
+  if (now < NET.migTick) return; NET.migTick = now + 1500;
+  if (el > 60000) { netGiveUp(); return; }
+  if (!NET.connecting) {
+    NET.connecting = true;
+    connectToSlot(NET.slot, { t: 'hello', id: NET.myId, seq: NET.mySeq, name: NET.name, style: [NET.style.shirt, NET.style.pants, NET.style.skin, NET.style.hair] }, ok => {
+      NET.connecting = false; if (ok) toast(t('netReconnected'), 1800);
+    });
+  }
+  if (!NET.claiming && el > NET.rank * 6000 && NET.mode === 'migrating') {
+    NET.claiming = true;
+    claimSlot(NET.slot, (ok, pr) => {
+      NET.claiming = false;
+      if (ok) { if (NET.mode === 'migrating') { becomeHost(NET.slot, pr, false); toast(t('netYouHost'), 2600); } else { try { pr.destroy(); } catch (e) {} } }
+    });
+  }
+}
+function netGiveUp() {
+  toast(t('netOffline'), 3000); netLeave(false);
+}
+function netLeave(sayBye) {
+  try {
+    if (sayBye) {
+      if (NET.mode === 'host') for (const c of NET.conns.values()) { try { c.send({ t: 'bye' }); } catch (e) {} }
+      else if (NET.conn) { try { NET.conn.send({ t: 'bye' }); } catch (e) {} }
+    }
+    if (NET.hostPeer) { NET.hostPeer.__dead = true; NET.hostPeer.destroy(); } if (NET.peer) { NET.peer.__dead = true; NET.peer.destroy(); }
+  } catch (e) {}
+  NET.hostPeer = NET.peer = NET.conn = null; NET.mode = 'off'; NET.conns = new Map(); NET.states = new Map(); NET.roster = new Map(); NET.migrating = false;
+  clearRemotes(); $('netInfo').textContent = '';
+}
+window.addEventListener('pagehide', () => { if (NET.mode !== 'off') netLeave(true); });
+window.addEventListener('beforeunload', () => { if (NET.mode !== 'off') netLeave(true); });
+
+/* --- hlavní aktualizace sítě (volá se každý snímek) --- */
+function updateNet(dt) {
+  if (NET.mode === 'off') return;
+  const now = performance.now();
+  NET.sendT -= dt; NET.snapT -= dt;
+  const sendNow = NET.sendT <= 0; if (sendNow) NET.sendT = 1 / SNAP_HZ;
+  if (NET.mode === 'host') {
+    if (sendNow) { NET.states.set(NET.myId, localState()); hostSendSnaps(); }
+    for (const [id, ts] of NET.rx) if (now - ts > 8000) { const c = NET.conns.get(id); try { c && c.close(); } catch (e) {} hostDrop(id); }
+    if (NET.pendT0 && now - NET.pendT0 > 25000) {
+      NET.pendT0 = 0; let ch = false; for (const [id, r] of [...NET.roster]) if (r.pending && !NET.conns.has(id)) { NET.roster.delete(id); ch = true; }
+      if (ch) broadcastRoster();
+    }
+  } else if (NET.mode === 'client') {
+    if (sendNow && NET.conn && NET.conn.open) { try { NET.conn.send({ t: 'st', d: localState() }); } catch (e) {} }
+    if (now - NET.lastRx > 5000) onHostLost();
+  } else if (NET.mode === 'migrating') migrationTick();
+  updateRemotes(dt);
+  const n = NET.roster.size;
+  $('netInfo').textContent = NET.mode === 'migrating' ? t('netMigrating') : ('🌐 ' + t('server') + ' ' + (NET.slot + 1) + ' · ' + n + '/' + NET_MAX + (NET.mode === 'host' ? ' · HOST' : ''));
+}
+/* skrytá záložka: rAF stojí, proto síť (hostitel, migrace) běží z časovače */
+setInterval(() => { if (document.hidden && NET.mode !== 'off') { try { updateNet(0.5); } catch (e) {} } }, 500);
+/* střelba ostatních hráčů (jen vizuální, nikoho nezraní) */
+function netShotRecv(id, o, v) {
+  _t1.set(o[0], o[1], o[2]); _t2.set(v[0], v[1], v[2]).normalize();
+  fireBullet(_t1, _t2, 'r', 0);
+  const R = remotes.get(id); if (R && R.d2 < 120 * 120) SFX.shot(clamp(1 - Math.sqrt(R.d2) / 130, 0.05, 0.5));
+}
+function netShot(origin, dir) {
+  if (NET.mode === 'off' || NET.mode === 'migrating') return;
+  const m = { t: 'shot', id: NET.myId, o: [r3(origin.x, 100), r3(origin.y, 100), r3(origin.z, 100)], v: [r3(dir.x, 1000), r3(dir.y, 1000), r3(dir.z, 1000)] };
+  if (NET.mode === 'host') { for (const c of NET.conns.values()) { try { c.send(m); } catch (e) {} } }
+  else if (NET.conn && NET.conn.open) { try { NET.conn.send({ t: 'shot', o: m.o, v: m.v }); } catch (e) {} }
+}
+
+/* --- přehled serverů --- */
+function scanServers(cb, onFound) {
+  NET.__opened = false;
+  const found = [], pending = new Set(); for (let i = 0; i < NET_SLOTS; i++) pending.add(i);
+  let pr, finished = false;
+  const fin = () => { if (finished) return; finished = true; try { pr && pr.destroy(); } catch (e) {} cb(found.sort((a, b) => a.slot - b.slot), null); };
+  const failAll = why => { if (finished) return; finished = true; try { pr && pr.destroy(); } catch (e) {} cb([], why); };
+  netLastErr = '';
+  try { pr = new Peer(undefined, netPeerOpts()); } catch (e) { netLastErr = String(e && e.message || e); failAll('broker'); return; }
+  const to = setTimeout(() => { if (!NET.__opened) { netLastErr = netLastErr || 'timeout'; failAll('broker'); } else fin(); }, 12000);
+  pr.on('open', () => {
+    NET.__opened = true; clearTimeout(to);
+    const guard = setTimeout(fin, 9000);
+    for (let i = 0; i < NET_SLOTS; i++) {
+      const t0 = performance.now(), conn = pr.connect(NET_PREFIX + i, { serialization: 'json', reliable: true });
+      conn.on('open', () => { try { conn.send({ t: 'probe' }); } catch (e) {} });
+      conn.on('data', m => { if (m && m.t === 'info') { const it = { slot: i, n: m.n, max: m.max, ping: Math.round(performance.now() - t0) }; found.push(it); pending.delete(i); if (onFound && !finished) onFound(it); if (!pending.size) { clearTimeout(guard); fin(); } } });
+      conn.on('error', () => { pending.delete(i); if (!pending.size) { clearTimeout(guard); fin(); } });
+    }
+  });
+  pr.on('error', e => {
+    if (e && e.type === 'peer-unavailable') {
+      const mm = /srv-(\d+)/.exec(e.message || ''); if (mm) { pending.delete(+mm[1]); if (!pending.size) { fin(); } }
+    } else if (!NET.__opened) { netLastErr = (e && e.type) || String(e); clearTimeout(to); failAll('broker'); }
+  });
+}
+NET.__opened = false;
+
+/* --- obrazovka se servery --- */
+const lobbyState = { busy: false };
+function lobbyMsg(txt) { $('lobbyStatus').textContent = txt; }
+function startMulti() {
+  if (!NET.style) NET.style = mkStyle();
+  applyPlayerStyle(NET.style);
+  $('lobby').classList.remove('show'); startGame();
+}
+function openLobby() {
+  $('menu').classList.remove('show'); $('lobby').classList.add('show');
+  $('pName').value = NET.name = cleanName(NET.name || (function () { try { return localStorage.getItem('np_name'); } catch (e) { return ''; } })());
+  if (!NET.style) NET.style = mkStyle();
+  $('pBroker').value = (netBrokerParam && netBrokerParam !== 'default') ? netBrokerParam : '';
+  if (!netAvail()) { lobbyMsg(t('netNoLib')); $('srvList').innerHTML = ''; return; }
+  refreshServers(true);
+}
+function readBroker() {
+  const v = ($('pBroker').value || '').trim(); netBrokerParam = v;
+  try { if (v) localStorage.setItem('np_broker', v); else localStorage.removeItem('np_broker'); } catch (e) {}
+}
+function readName() { NET.name = cleanName($('pName').value); try { localStorage.setItem('np_name', NET.name); } catch (e) {} }
+function helloMsg() { return { t: 'hello', name: NET.name, style: [NET.style.shirt, NET.style.pants, NET.style.skin, NET.style.hair], seq: 0 }; }
+function addSrvRow(s) {
+  const box = $('srvList'), row = document.createElement('div'); row.className = 'srv';
+  const full = s.n >= s.max;
+  row.innerHTML = '<b>' + t('server') + ' ' + (s.slot + 1) + '</b><span>' + s.n + '/' + s.max + ' ' + t('netPlayers') + '</span><span>' + s.ping + ' ms</span>';
+  const b = document.createElement('button'); b.textContent = full ? t('netFull') : t('netJoin'); b.disabled = full;
+  b.addEventListener('click', () => doJoin(s.slot)); row.appendChild(b); box.appendChild(row);
+}
+function refreshServers(auto) {
+  if (lobbyState.busy) return; readBroker(); lobbyState.busy = true; $('srvList').innerHTML = ''; lobbyMsg(t('netScanning'));
+  let shown = 0;
+  scanServers((list, err) => {
+    lobbyState.busy = false;
+    if (err) { lobbyMsg(t('netBroker') + (netLastErr ? ' [' + netLastErr + ']' : '')); return; }
+    if (!list.length) {
+      if (auto) { lobbyMsg(t('netCreating')); doCreate(); return; }
+      lobbyMsg(t('netNone')); return;
+    }
+    lobbyMsg(t('netPick'));
+  }, s => { addSrvRow(s); shown++; lobbyMsg(t('netScanning')); });
+}
+function doJoin(slot) {
+  if (lobbyState.busy) return; readName(); lobbyState.busy = true; lobbyMsg(t('netJoining'));
+  connectToSlot(slot, helloMsg(), (ok, why) => {
+    lobbyState.busy = false;
+    if (ok) startMulti(); else { lobbyMsg(why === 'full' ? t('netFull') : t('netJoinFail')); setTimeout(() => refreshServers(false), 1200); }
+  });
+}
+function doCreate() {
+  if (lobbyState.busy) return; readName(); readBroker(); lobbyState.busy = true; lobbyMsg(t('netCreating'));
+  createServer(ok => {
+    lobbyState.busy = false;
+    if (ok) startMulti(); else lobbyMsg(t('netBroker') + (netLastErr ? ' [' + netLastErr + ']' : ''));
+  });
+}
+function playOffline() { readName(); $('lobby').classList.remove('show'); startGame(); }
+
 /* události UI */
-$('bStart').addEventListener('click', startGame);
+$('bStart').addEventListener('click', openLobby);
+$('bRefresh').addEventListener('click', () => { if (netAvail()) refreshServers(false); });
+$('bCreate').addEventListener('click', () => { if (netAvail()) doCreate(); });
+$('bOffline').addEventListener('click', playOffline);
+$('bLobbyBack').addEventListener('click', () => { $('lobby').classList.remove('show'); $('menu').classList.add('show'); });
 $('bResume').addEventListener('click', resumeGame);
 $('bRespawn').addEventListener('click', respawn);
 $('lCs').addEventListener('click', () => setLang('cs'));
@@ -3082,8 +3998,9 @@ function update(dt, raw) {
     for (let j = i + 1; j < nearCars.length; j++) collideCars(nearCars[i], nearCars[j]);
     carHitsPeds(nearCars[i]);
   }
+  updateFreeJets(dt);
   updateBullets(dt); updateParticles(dt);
-  if (state.mode === 'playing') { updateWanted(dt); updateChatter(dt); }
+  if (state.mode === 'playing') { if (P.cen && W.stars > 0) clearWanted(true); updateWanted(dt); updateChatter(dt); }
   if (state.mode === 'dead') {
     state.deadT += raw; if (state.deadT > 1.1 && !state.endShown) showEnd();
     state.timeScale = lerp(state.timeScale, 0.3, 0.1);
@@ -3093,12 +4010,12 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = Math.min(0.05, (now - last) / 1000); last = now;
-  if (state.mode === 'menu' || state.mode === 'paused') {
+  if (state.mode === 'menu' || (state.mode === 'paused' && NET.mode === 'off')) {
     computeNear(); syncEnt(P);
-    updateCamera(raw, state.mode === 'menu');
+    updateNet(raw); updateCamera(raw, state.mode === 'menu'); updateTags();
   } else {
     update(raw * state.timeScale, raw);
-    updateCamera(raw, false);
+    updateNet(raw); updateCamera(raw, false); updateTags();
     updateHud(raw);
     updateBubbles(raw);
     if ((radarFrame++ & 1) === 0) drawRadar();

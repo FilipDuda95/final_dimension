@@ -1,9 +1,6 @@
-<!DOCTYPE html>
-<html lang="cs">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>NEON PLANETA – 3D akční sandbox</title>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Neon planeta</title>
+<meta name="claude:search" content="3D arcade sandbox on a small planet: drive cars, fly a fighter jet into space, land on a second planet, swim, shoot and play online with up to 50 players. Czech and English. Similar to GTA-style open world games.">
 <style>
 :root{--pink:#ff3d9a;--cyan:#2de2e6;--violet:#1a0b2e;--orange:#ff9a3c;--gold:#ffd23f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -91,7 +88,7 @@ body.touch.playing #mob{display:block}
 #rotHint{display:none;position:fixed;inset:0;z-index:7;background:rgba(26,11,46,.82);align-items:center;justify-content:center;text-align:center;padding:30px;font-size:20px;font-weight:800;letter-spacing:.04em;pointer-events:auto}
 #rotHint small{display:block;margin-top:14px;font-size:13px;font-weight:600;color:#ffd9ec}
 @media (orientation:portrait){body.touch.playing #rotHint:not(.off){display:flex}}
-#bFs{display:none}
+#bFs{display:inline-block}
 #ntags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .ntag{position:absolute;left:0;top:0;display:none;font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;padding:1px 6px;background:rgba(26,11,46,.55);border-radius:8px}
 #netInfo{margin-top:6px;font-size:12px;color:#57e39b;text-shadow:0 0 6px rgba(87,227,155,.6)}
@@ -104,6 +101,16 @@ body.touch.playing #mob{display:block}
 .nameRow input{background:rgba(26,11,46,.8);border:1px solid var(--cyan);border-radius:6px;color:#fff;font:700 14px/1 inherit;padding:8px 10px;width:170px;margin-left:8px;text-align:center}
 @media (max-height:520px){.screen{align-items:flex-start}.panel{margin:auto}.box{font-size:12px}}
 #btnShoot{right:max(20px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:92px;height:92px;border-color:var(--pink);font-size:14px}
+#btnAim{right:max(30px,env(safe-area-inset-right));bottom:calc(max(26px,env(safe-area-inset-bottom)) + 104px);border-color:var(--gold)}
+#btnAim.on{background:rgba(255,200,60,.55)}
+body:not(.foot) #btnAim{display:none}
+#btnDive{right:128px;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 104px);border-color:var(--cyan);display:none}
+body.swim #btnDive{display:flex}
+#uwfx{position:absolute;inset:0;pointer-events:none;display:none;background:radial-gradient(ellipse at center,rgba(20,90,140,.35),rgba(5,40,80,.65))}
+body.uw #uwfx{display:block}
+#bodycam{position:absolute;inset:0;pointer-events:none;display:none;box-shadow:inset 0 0 140px 36px rgba(0,0,0,.6)}
+body.aimfp #bodycam{display:block}
+#bodycam b{position:absolute;left:18px;bottom:16px;color:#ff4d6d;font:800 14px/1 monospace;letter-spacing:.12em;animation:blink2 1s infinite alternate}
 #btnJump{right:128px;bottom:max(28px,env(safe-area-inset-bottom))}
 #btnCar{right:222px;bottom:max(28px,env(safe-area-inset-bottom));border-color:var(--cyan)}
 #btnCar.hint{background:rgba(45,226,230,.55);animation:blink2 .8s infinite alternate}
@@ -120,8 +127,6 @@ body.touch.playing #mob{display:block}
 @media (max-width:720px){.bub{font-size:12px;max-width:170px}}
 @media (max-height:440px){#tl{transform:scale(.8);transform-origin:top left}#radarBox,#radar{width:120px;height:120px}}
 </style>
-</head>
-<body>
 <div id="loadErr" style="display:none">Nepodařilo se načíst knihovnu Three.js (CDN).<br>Zkontroluj připojení k internetu a obnov stránku.</div>
 <canvas id="gl"></canvas>
 
@@ -142,6 +147,8 @@ body.touch.playing #mob{display:block}
     <div id="btns"><button id="bMute"></button><button id="bLang"></button><button id="bMode"></button><button id="bTouch"></button><button id="bFs">⛶</button></div>
   </div>
   <div id="cross"></div>
+  <div id="uwfx"></div>
+  <div id="bodycam"><b>● REC</b></div>
   <div id="prompt"></div>
   <div id="toast"></div>
   <div id="speedo"><b id="spd">0</b><small data-i18n="kmh">km/h</small></div>
@@ -153,6 +160,8 @@ body.touch.playing #mob{display:block}
   <div id="zoneL"></div><div id="zoneR"></div>
   <div id="stickBase"><div id="stickKnob"></div></div>
   <button id="btnShoot" class="mb" data-i18n="shoot">STŘEL</button>
+  <button id="btnAim" class="mb" data-i18n="aim">ZAMÍŘIT</button>
+  <button id="btnDive" class="mb" data-i18n="dive">POTOP</button>
   <button id="btnJump" class="mb">SKOK</button>
   <button id="btnCar" class="mb" data-i18n="car">AUTO</button>
   <button id="btnPause" class="mb sm">❚❚</button>
@@ -174,7 +183,7 @@ body.touch.playing #mob{display:block}
     </div>
     <div class="box" data-i18n="tip" style="color:#ffd9ec"></div>
     <button class="big" id="bStart" data-i18n="start">▶ HRÁT</button>
-    <div class="lang"><button id="lCs">Čeština</button><button id="lEn">English</button> <button id="bTouchM"></button></div>
+    <div class="lang"><button id="lCs">Čeština</button><button id="lEn">English</button> <button id="bTouchM"></button> <button id="bFsM" class="bfs"></button></div>
   </div>
 </div>
 
@@ -203,6 +212,7 @@ body.touch.playing #mob{display:block}
     <h1 data-i18n="paused">PAUZA</h1>
     <div class="sub" data-i18n="pausedSub"></div>
     <button class="big" id="bResume" data-i18n="resume">▶ POKRAČOVAT</button>
+    <div class="lang"><button id="bFsP" class="bfs"></button></div>
   </div>
 </div>
 
@@ -242,9 +252,9 @@ const I18N = {
     jetEnter:'[F] Nastoupit do stíhačky', jetEnterT:'Klepni na AUTO – nastoupit do stíhačky', jetExit:'[F] Vystoupit ze stíhačky', jetExitT:'Klepni na AUTO – vystoupit',
     boost:'TURBO', jetLandFirst:'Přistaň a zastav, pak můžeš vystoupit', fallOpen:'[MEZERNÍK] Otevřít padák', fallClose:'[F] Zavřít padák', fallOpenT:'Klepni na PADÁK – otevřít', fallCloseT:'Klepni na AUTO – zavřít padák', chute:'PADÁK', fChute:'PADÁK OTEVŘEN', fFree:'VOLNÝ PÁD – OTEVŘI PADÁK!',
     fallDead:'Dopadl jsi příliš rychle – padák otevři mezerníkem!', fallLost:'Ztracen ve vesmíru', jetBail:'Vyskočil jsi! Mezerník otevře padák, F ho zavře', carJump:'Vyskočil jsi z jedoucího auta',
-    jetAsOn:'Stabilizace ZAP – loď se ve vesmíru sama zastaví', jetAsOff:'Stabilizace VYP – čistá setrvačnost', fAsOn:'STABILIZACE [C]', fAsOff:'SETRVAČNOST [C]',
-    jetCrash:'STÍHAČKA ZNIČENA', jetSun:'SPÁLEN SLUNCEM',
-    jetHelp:'W/S tah · myš / šipky řízení · A/D náklon · Q/E zatáčení · Mezerník turbo · LMB střelba · Ve vesmíru: W přidá, S zabrzdí, C = stabilizace zap/vyp',
+    jetAsOn:'Arkádový režim ZAP – loď letí přesně za nosem a sama se zastaví', jetAsOff:'Arkádový režim VYP – čistá setrvačnost', jetNoSpace:'Ve vesmíru nejde vystoupit – dolétni do gravitačního pole planety', fAsOn:'STABILIZACE [C]', fAsOff:'SETRVAČNOST [C]',
+    jetCrash:'STÍHAČKA ZNIČENA', jetWater:'Stíhačka se potopila – plav ke břehu!', carWater:'Auto se potápí – vyskoč!', jetSun:'SPÁLEN SLUNCEM',
+    jetHelp:'W/S tah · A/D náklon · šipky / myš řízení (telefon: levá půlka = WSAD, pravá = šipky) · Q/E zatáčení · Mezerník turbo · LMB střelba · Ve vesmíru: W přidá, S zabrzdí, C = stabilizace zap/vyp',
     fAlt:'VÝŠKA', fThr:'TAH', fSpace:'VESMÍR – BEZ GRAVITACE',
     busted:'ZATČEN', wasted:'MRTEV',
     bustedSub:'Policie tě zadržela. Hledanost byla vynulována.',
@@ -253,14 +263,14 @@ const I18N = {
     muteOff:'ZVUK: ZAP', muteOn:'ZVUK: VYP', langBtn:'JAZYK: EN',
     modeLock:'MYŠ: ZAMKNUTÁ', modeDrag:'MYŠ: VOLNÁ',
     obj:'CÍL', meters:'m', kmh:'km/h',
-    shoot:'STŘEL', jump:'SKOK', car:'AUTO', north:'S',
+    shoot:'STŘEL', aim:'ZAMÍŘIT', netKill:'Zabil jsi hráče {n}', netKilled:'Zabil tě hráč {n}', fs:'CELÁ OBRAZOVKA', fsFail:'Prohlížeč celou obrazovku zablokoval – stiskni F11 nebo otevři hru na vlastní kartě', jump:'SKOK', dive:'POTOP', car:'AUTO', north:'S',
     spotted:'Policie tě vidí!', hunted:'Policie tě pronásleduje!',
     losing:'Ztrácíš pronásledovatele…', cleared:'Hledanost vynulována.', cooling:'Hledanost klesá…',
     seenInfo:'Jsi v dohledu policie', hiddenInfo:'Mimo dohled – hledanost chladne',
     crimeShot:'Střelba před svědky!', crimeKill:'Zabil jsi chodce!', crimeRun:'Srazil jsi chodce!',
     crimeSteal:'Krádež vozidla!', crimeCop:'Napadení policisty!', crimeRam:'Poškození cizího vozidla!',
     arrive:'Dorazil jsi: ', wreck:'Vozidlo je zničené!',
-    lockFail:'Zamknutí myši není dostupné – kameru otáčí pohyb myši, u okraje okna se otáčí dál (nebo šipky). Levé tlačítko střílí.',
+    lockFail:'Prohlížeč nepovolil zamknutí myši (hra nejspíš běží v náhledu uvnitř stránky). Stáhni soubor a otevři ho přímo v prohlížeči (dvojklik) – pak se kurzor zamkne a půjde točit donekonečna jako ve FPS. Zatím kameru otáčí pohyb myši, nebo šipky.',
     cityNames:['Měděná skála','Hnědý útes','Kamenný přístav','Rudá hradba','Písečný ostrov','Skalní korunka','Žulový hřbet','Medový balvan','Čedičová špička','Tmavý břeh','Oblázková zátoka','Ocelový šutr','Zlatý kámen','Východní výspa','Kávový ostrůvek','Hliněný hrad'],
     cityLoc:['na Měděné skále','na Hnědém útesu','v Kamenném přístavu','na Rudé hradbě','na Písečném ostrově','na Skalní korunce','na Žulovém hřbetu','na Medovém balvanu','na Čedičové špičce','na Tmavém břehu','v Oblázkové zátoce','na Ocelovém šutru','na Zlatém kameni','na Východní výspě','na Kávovém ostrůvku','na Hliněném hradě']
   },
@@ -288,9 +298,9 @@ const I18N = {
     jetEnter:'[F] Board the fighter jet', jetEnterT:'Tap CAR – board the jet', jetExit:'[F] Leave the jet', jetExitT:'Tap CAR – leave the jet',
     boost:'BOOST', jetLandFirst:'Land and stop first, then you can get out', fallOpen:'[SPACE] Open parachute', fallClose:'[F] Close parachute', fallOpenT:'Tap CHUTE – open', fallCloseT:'Tap CAR – close parachute', chute:'CHUTE', fChute:'CHUTE OPEN', fFree:'FREE FALL – OPEN THE CHUTE!',
     fallDead:'You hit the ground too fast – open the chute with Space!', fallLost:'Lost in space', jetBail:'You bailed out! Space opens the chute, F closes it', carJump:'You jumped out of the moving car',
-    jetAsOn:'Stabilizer ON – the ship stops by itself in space', jetAsOff:'Stabilizer OFF – pure inertia', fAsOn:'STABILIZER [C]', fAsOff:'INERTIA [C]',
-    jetCrash:'JET DESTROYED', jetSun:'BURNED BY THE SUN',
-    jetHelp:'W/S throttle · mouse / arrows steer · A/D roll · Q/E yaw · Space boost · LMB guns · In space: W thrusts, S brakes, C toggles stabilizer',
+    jetAsOn:'Arcade mode ON – the ship flies exactly where the nose points and stops by itself', jetAsOff:'Arcade mode OFF – pure inertia', jetNoSpace:'You cannot leave the ship in space – reach a planet gravity field', fAsOn:'STABILIZER [C]', fAsOff:'INERTIA [C]',
+    jetCrash:'JET DESTROYED', jetWater:'The jet sank – swim to shore!', carWater:'The car is sinking – bail out!', jetSun:'BURNED BY THE SUN',
+    jetHelp:'W/S throttle · A/D roll · arrows / mouse steer (phone: left half = WASD, right = arrows) · Q/E yaw · Space boost · LMB guns · In space: W thrusts, S brakes, C toggles stabilizer',
     fAlt:'ALT', fThr:'THR', fSpace:'SPACE – NO GRAVITY',
     busted:'BUSTED', wasted:'WASTED',
     bustedSub:'The police got you. Wanted level cleared.',
@@ -299,14 +309,14 @@ const I18N = {
     muteOff:'SOUND: ON', muteOn:'SOUND: OFF', langBtn:'LANGUAGE: CZ',
     modeLock:'MOUSE: LOCKED', modeDrag:'MOUSE: FREE',
     obj:'GOAL', meters:'m', kmh:'km/h',
-    shoot:'SHOOT', jump:'JUMP', car:'CAR', north:'N',
+    shoot:'SHOOT', aim:'AIM', netKill:'You killed {n}', netKilled:'You were killed by {n}', fs:'FULLSCREEN', fsFail:'Browser blocked fullscreen – press F11 or open the game in its own tab', jump:'JUMP', dive:'DIVE', car:'CAR', north:'N',
     spotted:'The police see you!', hunted:'The police are after you!',
     losing:'Losing the pursuers…', cleared:'Wanted level cleared.', cooling:'Wanted level dropping…',
     seenInfo:'In police sight', hiddenInfo:'Out of sight – cooling down',
     crimeShot:'Shots fired in front of witnesses!', crimeKill:'You killed a pedestrian!', crimeRun:'You ran someone over!',
     crimeSteal:'Vehicle theft!', crimeCop:'Assaulting an officer!', crimeRam:'Vehicle damaged!',
     arrive:'You arrived: ', wreck:'Vehicle destroyed!',
-    lockFail:'Pointer lock unavailable – the camera follows mouse movement; at the window edge it keeps turning (or use arrow keys). Left button shoots.',
+    lockFail:'The browser refused to lock the mouse (the game is probably running in an embedded preview). Download the file and open it directly in your browser – the cursor will then lock and you can turn endlessly like in an FPS. Until then the camera follows mouse movement, or use the arrow keys.',
     cityNames:['Copper Crag','Brown Cliff','Stone Harbor','Red Rampart','Sandy Isle','Crown Rock','Granite Ridge','Honey Boulder','Basalt Point','Dark Shore','Pebble Cove','Steel Stone','Golden Rock','Eastern Skerry','Coffee Isle','Clay Keep'],
     cityLoc:['on Copper Crag','on Brown Cliff','in Stone Harbor','on Red Rampart','on Sandy Isle','on Crown Rock','on Granite Ridge','on Honey Boulder','on Basalt Point','on Dark Shore','in Pebble Cove','on Steel Stone','on Golden Rock','on Eastern Skerry','on Coffee Isle','on Clay Keep']
   }
@@ -322,6 +332,7 @@ function applyLang() {
   $('bLang').textContent = t('langBtn');
   $('bMute').textContent = SFX.isMuted() ? t('muteOn') : t('muteOff');
   $('bMode').textContent = ctl.lockMode ? t('modeLock') : t('modeDrag');
+  for (const id of ['bFs', 'bFsM', 'bFsP']) if ($(id)) $(id).textContent = '⛶ ' + t('fs');
   const tch = document.body.classList.contains('touch');
   $('bTouch').textContent = tch ? t('touchOn') : t('touchOff'); $('bTouchM').textContent = tch ? t('touchOn') : t('touchMenu');
   document.title = t('title') + ' – 3D';
@@ -477,7 +488,7 @@ function mouseUsed() { if (isTouch && savedTouch !== '1' && !MOBILE_UA && perfor
 
 const ctl = {
   keys: {}, fire: false, jumpHeld: false, jumpPressed: false, interactPressed: false,
-  stick: { x: 0, y: 0 }, lookDX: 0, lookDY: 0, lockMode: true, locked: false, rmb: false
+  stick: { x: 0, y: 0 }, rstick: { x: 0, y: 0 }, mstick: { x: 0, y: 0 }, lookDX: 0, lookDY: 0, lockMode: true, locked: false, rmb: false
 };
 const state = { mode: 'menu', t: 0, timeScale: 1, deadT: 0, endShown: false, deadKind: '' };
 
@@ -493,7 +504,7 @@ function requestLock() {
 }
 function lockMiss() { if (++lockFails >= 2) lockFailed(); }
 function lockFailed() {
-  if (ctl.lockMode) { ctl.lockMode = false; applyLang(); toast(t('lockFail'), 4500); }
+  if (ctl.lockMode) { ctl.lockMode = false; applyLang(); toast(t('lockFail'), 11000); }
 }
 document.addEventListener('pointerlockchange', () => {
   ctl.locked = document.pointerLockElement === canvasEl; if (ctl.locked) lockFails = 0;
@@ -510,10 +521,11 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyM') { SFX.setMuted(!SFX.isMuted()); applyLang(); }
   if (e.code === 'KeyL') setLang(lang === 'cs' ? 'en' : 'cs');
   if (e.code === 'KeyV' && !isTouch) toggleMouseMode();
-  if (e.code === 'Escape' && state.mode === 'playing' && !ctl.lockMode) pauseGame();
+  if (e.code === 'KeyG' && !isTouch) toggleFs();
+  if (e.code === 'Escape' && state.mode === 'playing' && !ctl.locked) pauseGame();
 });
 window.addEventListener('keyup', e => { ctl.keys[e.code] = false; });
-window.addEventListener('blur', () => { ctl.keys = {}; ctl.fire = false; });
+window.addEventListener('blur', () => { ctl.keys = {}; ctl.fire = false; ctl.rmb = false; });
 
 function toggleMouseMode() {
   ctl.lockMode = !ctl.lockMode;
@@ -521,22 +533,40 @@ function toggleMouseMode() {
   else if (state.mode === 'playing') requestLock();
   applyLang();
 }
-let lmx = null, lmy = null, mouseIn = true, lastFreeLook = false;
-document.addEventListener('mouseleave', () => { mouseIn = false; });
-document.addEventListener('mouseenter', () => { mouseIn = true; });
+let lmx = null, lmy = null, mouseIn = true, lastFreeLook = false, mouseRealT = -9999;
+/** volná myš (bez zámku kurzoru): ovládá se POLOHOU kurzoru vůči středu okna – jako držení šipky, nenarazí na okraj */
+function freeLookNow() { return !ctl.locked && !isTouch; }       // jen pro kurzor; otáčení je vždy relativní pohybem myši
+const _mo = { x: 0, y: 0 };
+function mouseOff() {
+  const f = (v, dz) => { const a = Math.abs(v); if (a <= dz) return 0; const t = Math.min(1, (a - dz) / (1 - dz)); return Math.sign(v) * Math.pow(t, 1.35); };
+  _mo.x = f((lmx / innerWidth - 0.5) * 2, 0.1); _mo.y = f((lmy / innerHeight - 0.5) * 2, 0.12); return _mo;
+}
+function dropMouseInput() { ctl.lookDX = ctl.lookDY = 0; ctl.mstick.x = ctl.mstick.y = 0; ctl.rmb = false; ctl.fire = false; ctl.lmb = false; }
+let skipMove = 0;
+// kurzor mimo okno hry (hlavní panel, jiný monitor, Win+Tab…): žádný vstup z myši, po návratu se první skok ignoruje
+document.addEventListener('mouseleave', () => { mouseIn = false; dropMouseInput(); });
+document.addEventListener('mouseenter', () => { mouseIn = true; skipMove = 2; });
+window.addEventListener('blur', dropMouseInput);
+document.addEventListener('visibilitychange', dropMouseInput);
 document.addEventListener('mousemove', e => {
   const dx = e.movementX !== undefined ? e.movementX : (lmx === null ? 0 : e.clientX - lmx), dy = e.movementY !== undefined ? e.movementY : (lmy === null ? 0 : e.clientY - lmy);
   lmx = e.clientX; lmy = e.clientY; mouseUsed();
+  if (!mouseIn) { mouseIn = true; skipMove = 2; }
   if (state.mode !== 'playing') return;
   // zamčená myš, nebo (bez zámku) tažení s libovolným tlačítkem
   // zamčená myš, nebo volná myš (zámek nejde): kamera se otáčí samotným pohybem myši, bez tisknutí tlačítek
-  if (ctl.locked || !ctl.lockMode) { ctl.lookDX += dx || 0; ctl.lookDY += dy || 0; }
+  if (!isTouch || performance.now() - lastTouchT > 900) mouseRealT = performance.now();
+  if (skipMove > 0) { skipMove--; return; }
+  if (!ctl.locked && !document.hasFocus()) return;
+  const cl = ctl.locked ? 500 : 160, ddx = clamp(dx || 0, -cl, cl), ddy = clamp(dy || 0, -cl, cl);
+  if (ctl.locked || !isTouch || performance.now() - lastTouchT > 900) { ctl.lookDX += ddx; ctl.lookDY += ddy; }       // relativní pohyb myši (jako FPS)
 });
 document.addEventListener('mousedown', e => {
   mouseUsed();
   if (state.mode !== 'playing' || e.target.closest('button')) return;
   if (e.button === 0) {
     if (ctl.lockMode && !ctl.locked && !isTouch && lockFails < 2) { requestLock(); lockMiss(); return; }
+    if (!ctl.locked && !isTouch) { try { const pr = canvasEl.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (x) {} }     // zkus zámek znovu při každém kliknutí
     ctl.lmb = true; ctl.fire = true;
   }
   if (e.button === 2) ctl.rmb = true;
@@ -546,7 +576,7 @@ document.addEventListener('contextmenu', e => { if (state.mode === 'playing') e.
 
 /* --- dotykové ovládání --- */
 const zoneL = $('zoneL'), zoneR = $('zoneR'), stickBase = $('stickBase'), stickKnob = $('stickKnob');
-let stickId = null, stickC = { x: 0, y: 0 }, lookId = null, lookLast = { x: 0, y: 0 };
+let stickId = null, stickC = { x: 0, y: 0 }, lookId = null, lookLast = { x: 0, y: 0 }, lookStart = { x: 0, y: 0 };
 zoneL.addEventListener('touchstart', e => {
   e.preventDefault();
   for (const tc of e.changedTouches) if (stickId === null) {
@@ -557,7 +587,7 @@ zoneL.addEventListener('touchstart', e => {
 }, { passive: false });
 zoneR.addEventListener('touchstart', e => {
   e.preventDefault();
-  for (const tc of e.changedTouches) if (lookId === null) { lookId = tc.identifier; lookLast.x = tc.clientX; lookLast.y = tc.clientY; }
+  for (const tc of e.changedTouches) if (lookId === null) { lookId = tc.identifier; lookLast.x = lookStart.x = tc.clientX; lookLast.y = lookStart.y = tc.clientY; }
 }, { passive: false });
 window.addEventListener('touchmove', e => {
   for (const tc of e.changedTouches) {
@@ -567,7 +597,9 @@ window.addEventListener('touchmove', e => {
       ctl.stick.x = dx / m; ctl.stick.y = dy / m;
       stickKnob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     } else if (tc.identifier === lookId) {
-      ctl.lookDX += (tc.clientX - lookLast.x) * 1.7; ctl.lookDY += (tc.clientY - lookLast.y) * 1.7;
+      if (P.jet) {      // ve stíhačce se pravá polovina chová jako šipky (výchylka od místa dotyku)
+        ctl.rstick.x = clamp((tc.clientX - lookStart.x) / 55, -1, 1); ctl.rstick.y = clamp((tc.clientY - lookStart.y) / 55, -1, 1);
+      } else { ctl.lookDX += (tc.clientX - lookLast.x) * 1.7; ctl.lookDY += (tc.clientY - lookLast.y) * 1.7; }
       lookLast.x = tc.clientX; lookLast.y = tc.clientY;
     }
   }
@@ -575,7 +607,7 @@ window.addEventListener('touchmove', e => {
 function touchEnd(e) {
   for (const tc of e.changedTouches) {
     if (tc.identifier === stickId) { stickId = null; ctl.stick.x = ctl.stick.y = 0; stickBase.style.display = 'none'; }
-    if (tc.identifier === lookId) lookId = null;
+    if (tc.identifier === lookId) { lookId = null; ctl.rstick.x = ctl.rstick.y = 0; }
   }
 }
 window.addEventListener('touchend', touchEnd, { passive: true });
@@ -587,22 +619,28 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchend', u, { passive: false }); el.addEventListener('touchcancel', u, { passive: false });
 }
 bindBtn('btnShoot', () => { ctl.fire = true; }, () => { ctl.fire = false; });
+bindBtn('btnDive', () => { ctl.diveHeld = true; }, () => { ctl.diveHeld = false; });
 bindBtn('btnJump', () => { ctl.jumpPressed = true; ctl.jumpHeld = true; }, () => { ctl.jumpHeld = false; });
 bindBtn('btnCar', () => { ctl.interactPressed = true; });
+bindBtn('btnAim', () => { ctl.aimToggle = !ctl.aimToggle; $('btnAim').classList.toggle('on', ctl.aimToggle); });
 bindBtn('btnPause', () => { pauseGame(); });
 $('rotHint').addEventListener('touchstart', e => { $('rotHint').classList.add('off'); }, { passive: true });
 $('rotHint').addEventListener('click', () => $('rotHint').classList.add('off'));
+function fsFailed() {
+  const m = '⛶ ' + t('fsFail'); toast(t('fsFail'), 5000);
+  for (const id of ['bFs', 'bFsM', 'bFsP']) if ($(id)) { $(id).textContent = m; setTimeout(() => applyLang(), 5000); }
+}
 function toggleFs() {
   const d = document, e = d.documentElement;
   try {
     if (!(d.fullscreenElement || d.webkitFullscreenElement)) {
       const p = (e.requestFullscreen || e.webkitRequestFullscreen).call(e);
-      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (x) {} }).catch(() => {});
+      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (x) {} if (state.mode === 'playing' && !isTouch) setTimeout(requestLock, 150); }).catch(fsFailed);
     } else (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-  } catch (x) {}
+  } catch (x) { fsFailed(); }
 }
-if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $('bFs').remove();
-else $('bFs').addEventListener('click', toggleFs);
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) { for (const id of ['bFs', 'bFsM', 'bFsP']) $(id).textContent = ''; $('bFs').remove(); $('bFsM').remove(); $('bFsP').remove(); }
+else for (const id of ['bFs', 'bFsM', 'bFsP']) $(id).addEventListener('click', toggleFs);
 $('bTouch').addEventListener('click', () => setTouch(!isTouch, true));
 $('bTouchM').addEventListener('click', () => setTouch(!isTouch, true));
 window.addEventListener('orientationchange', () => { setTimeout(() => { try { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } catch (x) {} }, 250); });
@@ -768,6 +806,7 @@ const matDark = new THREE.MeshLambertMaterial({ color: 0x1b1626 });
    Mezi ostrovy je voda; sousední ostrovy spojují silnice a mosty (Delaunayho triangulace na kouli).
    Pochozí/pojízdná je jen zem: ostrovy + silniční koridory. Zbytek je voda (neprůchodná, hlídá ji landSD). */
 const WATER_R = G - 2.6, SEABED_R = G - 7.5, HW = 4.3, PLAZA = 7.5, LANE = 1.6;
+const SWIM_H = -(G - WATER_R) - 0.55, SWIM_TOP = -(G - WATER_R) - 0.1;       // výška těla při plavání (hlava nad hladinou)
 const cities = [], edges = [], obstacles = [], boxes = [];   // cities = skalní ostrovy; obstacles/boxes = jen AKTIVNÍ překážky (viz sub-scény)
 const allObs = [], allBoxes = [];                              // všechny překážky na planetě
 let curGroup = null, curIsl = null;                            // aktuální sub-scéna při generování světa
@@ -839,6 +878,25 @@ function keepOnLand(e, margin) {
   const sd = landSD(e.dir); if (sd >= margin) return 0;
   landGrad(e.dir, _kg);
   const pen = margin - sd; slide(e, _kg, pen); return pen;
+}
+
+/** po landSD(): je bod na mostě / u zábradlí mostu (tam se do vody nesmí)? */
+function atBridge() { return LS_R > -1.4 && LS_I < 1.5; }
+/** směr k nejbližší souši ostrova (most se nepočítá) */
+const _ig1 = new V3(), _ig2 = new V3(), _ig3 = new V3();
+function islGrad(dir, out) {
+  anyTangent(dir, _ig1); _ig2.crossVectors(dir, _ig1);
+  const e = 0.5 / G; landSD(dir); const s0 = LS_I;
+  _ig3.copy(dir).addScaledVector(_ig1, e).normalize(); landSD(_ig3); const s1 = LS_I;
+  _ig3.copy(dir).addScaledVector(_ig2, e).normalize(); landSD(_ig3); const s2 = LS_I;
+  out.copy(_ig1).multiplyScalar(s1 - s0).addScaledVector(_ig2, s2 - s0);
+  flatten(out, dir); if (out.lengthSq() < 1e-10) out.copy(_ig1); return out.normalize();
+}
+/** chodec u okraje: u vody buď zůstane na souši, nebo (canSwim) spadne do vody a plave */
+function pedEdge(p, margin, canSwim) {
+  const sd = landSD(p.dir); if (sd >= margin) return;
+  if (canSwim && !atBridge()) { if (sd < -0.2) { p.swim = true; p.vh = 0; } return; }
+  keepOnLand(p, margin);
 }
 
 /* ---------- geometrie silnic: oblouky velké kružnice mezi uzly ---------- */
@@ -2383,6 +2441,7 @@ function wreckCar(c, byPlayer) {
   if (byPlayer && c.cop) addHeat(20, true, 'copwreck', null, 1);
 }
 function respawnCar(c) {
+  c.sunk = false; c.sunkT = 0; c.h = 0; c.noWall = 0; c.tilt.rotation.x = 0;
   c.wreck = false; c.health = 100; c.body.material = carMat(c.bodyColor);
   if (c.cop && !c.reinf) { c.barR.visible = c.barB.visible = true; }
   if (c.reinf) { removeEnt(c); return; }
@@ -2397,7 +2456,7 @@ function bindCam(ent) {
 }
 function nearestCar(maxD) {
   let best = null, bd = maxD * maxD;
-  for (const c of cars) { if (c.wreck) continue; const d = c.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = c; } }
+  for (const c of cars) { if (c.wreck || c.sunk) continue; const d = c.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = c; } }
   return best;
 }
 function enterCar(c) {
@@ -2432,6 +2491,7 @@ function die(kind) {
   if (P.jet) leaveJet(true);
   if (P.fall) { P.fall = null; chuteMesh.visible = false; }
   SFX.engine(false, 0); SFX.siren(0, 0); ctl.fire = false;
+  netNotifyDeath();
   kind === 'busted' ? SFX.busted() : SFX.wasted();
   if (kind === 'busted') copSay('copWin', 40, { force: true, prio: true, range: 60 }); else civSay('playerDown', 25, { force: true, prio: true, range: 40 });
   if (kind === 'busted') civSay('bustedWit', 30, { force: true, prio: true, range: 40 });
@@ -2453,7 +2513,7 @@ function respawn() {
   const city = cities[(nearestCityIdx() + 1) % cities.length];
   islPoint(city, 4.5, rand(0, TAU), P.dir); P.h = 0; P.vh = 0; P.health = 100; P.lastHurt = -99;
   anyTangent(P.dir, P.fwd); rotAbout(P.fwd, P.dir, rand(0, TAU)); camFwd.copy(P.fwd);
-  P.cen = null; P.rad = 0; P.pl = 0; P.fall = null; chuteMesh.visible = false; syncEnt(P); P.mesh.visible = true; P.vehicle = null; bindCam(P);
+  P.cen = null; P.rad = 0; P.pl = 0; P.fall = null; P.swim = false; chuteMesh.visible = false; syncEnt(P); P.mesh.visible = true; P.vehicle = null; bindCam(P);
   state.mode = 'playing'; state.timeScale = 1; W.quiet = 0;
   document.body.classList.add('foot'); document.body.classList.remove('driving');
   requestLock(); SFX.init();
@@ -2490,7 +2550,8 @@ function playerShoot() {
   muzzlePos(_mz);
   _aim.copy(camPos).addScaledVector(camDir, 55).sub(_mz).normalize();
   if (_aim.dot(camDir) < 0.2) _aim.copy(camDir);
-  _aim.x += rand(-0.008, 0.008); _aim.y += rand(-0.008, 0.008); _aim.z += rand(-0.008, 0.008); _aim.normalize();
+  const spr = P.aimFP ? 0.002 : 0.008;
+  _aim.x += rand(-spr, spr); _aim.y += rand(-spr, spr); _aim.z += rand(-spr, spr); _aim.normalize();
   fireBullet(_mz, _aim, 'p', 20); netShot(_mz, _aim);
   P.pm.flash.visible = true; P.flashT = 0.06;
   SFX.shot(1);
@@ -2507,6 +2568,7 @@ function playerShoot() {
   else addHeat(2, false, 'shotcop', null, 0.5);
 }
 function updatePlayer(dt) {
+  P.aimFP = false;
   if (P.jet) { updateJet(dt); return; }
   const K = ctl.keys, mv = _t1;
   // --- kamera: šipky na klávesnici (záloha, když nejde myš) ---
@@ -2516,25 +2578,23 @@ function updatePlayer(dt) {
   }
   // --- kamera: myš / dotyk ---
   if (ctl.lookDX || ctl.lookDY) {
-    const sens = isTouch ? 0.0042 : 0.0024;
+    const sens = (isTouch ? 0.0042 : 0.0024) * (ctl.rmb || ctl.aimToggle ? 0.75 : 1);
     const F = P.vehicle || P;
     rotAbout(camFwd, F.dir, -ctl.lookDX * sens);
-    camPitch = clamp(camPitch + ctl.lookDY * sens, -0.35, 1.2);
+    const aimNow = !!(ctl.rmb || ctl.aimToggle) && !P.vehicle && !P.fall;
+    camPitch = clamp(camPitch + ctl.lookDY * sens, aimNow ? -1.3 : -0.35, 1.2);
     ctl.lookDX = ctl.lookDY = 0; lookT = 0;
   } else lookT += dt;
+  if (!(ctl.rmb || ctl.aimToggle) && camPitch < -0.35) camPitch = Math.min(-0.35, camPitch + 2.5 * dt);
 
   // --- vstupy ---
   const ix = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + ctl.stick.x;
   const iy = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) - ctl.stick.y;
   const il = Math.hypot(ix, iy), mx = il > 1 ? ix / il : ix, my = il > 1 ? iy / il : iy;
   // volná myš: u okraje okna se kamera otáčí dál (kurzor by jinak dál nešel)
-  const freeLook = !ctl.locked && !ctl.lockMode && !isTouch;
-  if (freeLook && lmx !== null && mouseIn) {
-    const ex = lmx / innerWidth, ey = lmy / innerHeight;
-    if (ex < 0.06) ctl.lookDX -= (0.06 - ex) / 0.06 * dt * 900; else if (ex > 0.94) ctl.lookDX += (ex - 0.94) / 0.06 * dt * 900;
-    if (ey < 0.05) ctl.lookDY -= (0.05 - ey) / 0.05 * dt * 500; else if (ey > 0.95) ctl.lookDY += (ey - 0.95) / 0.05 * dt * 500;
-  }
+  const freeLook = freeLookNow();
   if (freeLook !== lastFreeLook) { lastFreeLook = freeLook; document.body.style.cursor = freeLook ? 'crosshair' : ''; }
+  if (P.vehicle && P.vehicle.sunk && P.vehicle.sunkT > 0.7) exitCar(true);
   const interact = ctl.interactPressed; ctl.interactPressed = false;
   const jump = ctl.jumpPressed; ctl.jumpPressed = false;
   if (P.fall) { updateFall(dt, clamp(mx, -1, 1), clamp(my, -1, 1), jump, interact); return; }
@@ -2547,6 +2607,7 @@ function updatePlayer(dt) {
   if (P.vehicle) {
     const c = P.vehicle;
     c.limit = c.topSpeed;
+    if (ctl.aimToggle) { ctl.aimToggle = false; $('btnAim').classList.remove('on'); }
     stepCar(c, dt, clamp(my, -1, 1), clamp(mx, -1, 1), false, !!(K.Space || ctl.jumpHeld));
     syncEnt(c); P.dir.copy(c.dir); P.h = 0; P.fwd.copy(c.fwd); syncEnt(P);
     // nárazy do budov poškozují hráče
@@ -2558,16 +2619,18 @@ function updatePlayer(dt) {
   // --- chůze po povrchu ---
   const sprint = K.ShiftLeft || K.ShiftRight || Math.hypot(ctl.stick.x, ctl.stick.y) > 0.92;
   P.fireCd -= dt;
-  const aiming = ctl.fire;
+  const aimHold = !!(ctl.rmb || ctl.aimToggle);
+  P.aimFP = aimHold;
+  const aiming = ctl.fire || aimHold;
   let moving = false;
-  const grounded = P.h <= 0.001;
+  const grounded = P.h <= 0.001 && !P.swim;
   if (il > 0.06) {
     _cr.crossVectors(camFwd, P.dir).normalize();
     mv.copy(camFwd).multiplyScalar(my).addScaledVector(_cr, mx); flatten(mv, P.dir);
     const ml = mv.length();
     if (ml > 1e-4) {
       mv.divideScalar(ml);
-      const sp = (sprint ? 11 : 6.3) * Math.min(1, il) * (grounded ? 1 : 0.7);
+      const sp = (P.swim ? 3.8 : (sprint ? 11 : 6.3)) * Math.min(1, il) * (grounded || P.swim ? 1 : 0.7);
       slide(P, mv, sp * dt);
       if (!aiming) turnToward(P, mv, 14 * dt);
       P.speedNow = sp; moving = true;
@@ -2575,15 +2638,41 @@ function updatePlayer(dt) {
   }
   if (!moving) P.speedNow = 0;
   if (aiming) { P.fwd.copy(camFwd); flatten(P.fwd, P.dir).normalize(); }
-  if (jump && grounded) { P.vh = 9; }
-  P.vh -= (P.cen ? 17 : 28) * dt; P.h += P.vh * dt; if (P.h < 0) { P.h = 0; P.vh = 0; }
-  if (!P.cen) { collideStatic(P, 0, 0.45); keepOnLand(P, 0.5); }
-  if (aiming && P.fireCd <= 0) playerShoot();
+  if (P.swim) {                                     // plavání na hladině i pod vodou (Shift/Ctrl/C = potopit, mezerník = vynořit)
+    const wasUp = P.h >= SWIM_TOP - 0.02, bob = Math.sin(state.t * 2.4) * 0.05;
+    const wantDown = !!(K.ShiftLeft || K.ShiftRight || K.ControlLeft || K.ControlRight || K.KeyC || ctl.diveHeld);
+    const wantUp = !!(K.Space || ctl.jumpHeld);
+    let vt = wantDown ? -3.4 : wantUp ? 3.6 : (wasUp ? 0 : 0.7);        // bez vstupu se pomalu vznáší k hladině
+    landSD(P.dir); if (LS_I > 0.7 && P.h < SWIM_TOP - 0.3) vt = 3.6;           // pod útesem tě to vytlačí nahoru
+    P.vh += (vt - P.vh) * Math.min(1, dt * 7);
+    const oh = P.h; P.h += P.vh * dt;
+    const top = SWIM_TOP + bob, floor = -(G - SEABED_R) + 0.75;
+    if (P.h > top) { P.h = top; if (P.vh > 0) P.vh = 0; }
+    if (P.h < floor) { P.h = floor; if (P.vh < 0) P.vh = 0; }
+    if (oh >= SWIM_TOP - 0.3 && P.h < SWIM_TOP - 0.3 && P.vh < -2) emit(_p2.copy(P.pos).addScaledVector(P.dir, -2.3), 12, 2, 4.5, 3);
+  } else if (P.h < -0.01) { P.h = Math.min(0, P.h + 9 * dt); P.vh = 0; }      // vylézání na břeh
+  else {
+    if (jump && grounded) { P.vh = 9; }
+    P.vh -= (P.cen ? 17 : 28) * dt; P.h += P.vh * dt; if (P.h < 0) { P.h = 0; P.vh = 0; }
+  }
+  if (!P.cen) {
+    collideStatic(P, 0, 0.45);
+    const sd = landSD(P.dir);
+    if (P.swim) { if (LS_I > 0.7 && P.h >= SWIM_TOP - 0.3) { P.swim = false; P.vh = 0; } }       // LS_I = jen ostrov (most se nepočítá)
+    else if (sd < 0.1 && P.h <= 0.05) { P.swim = true; P.vh = 0; }       // vstup do vody
+  }
+  if (ctl.fire && P.fireCd <= 0) playerShoot();
+  P.mesh.visible = !aimHold;
   if (P.flashT > 0) { P.flashT -= dt; if (P.flashT <= 0) P.pm.flash.visible = false; }
   // animace
   P.phase += P.speedNow * dt * 1.7; const sw = Math.sin(P.phase) * 0.8 * Math.min(1, P.speedNow / 5);
   P.pm.legL.rotation.x = sw; P.pm.legR.rotation.x = -sw;
   P.pm.root.position.y = Math.abs(Math.sin(P.phase)) * 0.06 * Math.min(1, P.speedNow / 5);
+  { // plavecká poloha: tělo vodorovně, nohy kopou
+    const tr = P.swim ? 1.38 : 0, rx = P.pm.root.rotation.x; P.pm.root.rotation.x = rx + (tr - rx) * Math.min(1, dt * 8);
+    if (P.swim) { const kk = Math.sin(state.t * (moving ? 9 : 3)) * (moving ? 0.5 : 0.18); P.pm.legL.rotation.x = kk; P.pm.legR.rotation.x = -kk; P.pm.root.position.y = 0.15; }
+    document.body.classList.toggle('swim', !!P.swim);
+  }
   syncEnt(P);
 }
 
@@ -2591,7 +2680,13 @@ function updatePlayer(dt) {
    13) AKTUALIZACE: AUTA (fyzika + AI)
    ==================================================================== */
 const OFFS = [1.15, -1.15];
+function sinkCar(c) {
+  c.sunk = true; c.sunkT = 0; c.health = Math.min(c.health, 40);
+  emit(c.pos, 18, 2, 6, 4); SFX.crash(0.4);
+  if (c === P.vehicle) toast(t('carWater'), 2400);
+}
 function stepCar(c, dt, throttle, steer, brake, hand) {
+  if (c.sunk) { throttle = 0; steer = 0; brake = true; hand = false; }
   const lim = c.limit;
   if (throttle > 0.02) {
     if (c.speed < -0.5) c.speed += 42 * dt;
@@ -2614,8 +2709,19 @@ function stepCar(c, dt, throttle, steer, brake, hand) {
     c.hitCd -= 0;
     if (worst > 10) { damageCar(c, (worst - 8) * 2.5, false, c.pos); if (c === P.vehicle) hurt(Math.max(0, (worst - 12) * 0.9)); SFX.crash(worst / 30); emit(c.pos.clone().addScaledVector(c.dir, 1), 6, 1, 4, 2); }
   }
-  { const pen = keepOnLand(c, 1.3); if (pen > 0.01) c.speed *= Math.max(0.1, 1 - Math.min(1, pen * 3) * 6 * dt); }
-  c.h = 0;
+  if (c.sunk) {                                    // ve vodě: motor mrtvý, auto se potápí
+    c.sunkT += dt; c.speed *= Math.exp(-2.2 * dt);
+    c.h = Math.max(c.h - 1.7 * dt, -(G - SEABED_R) + 0.4);
+    c.tilt.rotation.x = lerp(c.tilt.rotation.x, 0.28, Math.min(1, dt * 2));
+    if (c.sunkT < 1.2 && Math.random() < dt * 14) emit(_p2.copy(c.pos).addScaledVector(c.dir, 0.6), 2, 2, 2.2, 3);
+  } else {
+    if (c.noWall > 0) c.noWall -= dt;
+    const sd = landSD(c.dir), bridge = atBridge();
+    if (bridge || (c.ai !== 'player' && !(c.noWall > 0))) {
+      if (sd < 1.3) { const pen = keepOnLand(c, 1.3); if (pen > 0.01) c.speed *= Math.max(0.1, 1 - Math.min(1, pen * 3) * 6 * dt); }
+    } else if (sd < -0.9) sinkCar(c);
+    c.h = 0;
+  }
   // vizuální zavěšení
   const acc = (c.speed - c.prevSpeed) / Math.max(dt, 1e-3); c.prevSpeed = c.speed;
   const tp = clamp(-acc * 0.0035, -0.06, 0.06), tr = clamp(-steer * sp * 0.0028, -0.07, 0.07);
@@ -2688,6 +2794,7 @@ function aiFree(c, dt) {
   return [0.6, Math.sin(state.t * 0.5 + c.dir.x * 5) * 0.4, false];
 }
 function updateCarEntity(c, dt) {
+  if (c.sunk && c !== P.vehicle && c.sunkT > 25 && c.d2 > 60 * 60) { respawnCar(c); syncEnt(c); return; }
   const far = c.d2 > 230 * 230 && c.ai !== 'player';
   c.mesh.visible = c.d2 < 140 * 140 || c.ai === 'player';
   if (far) { if (c.ai === 'free' || c.ai === 'pursue') c.mesh.visible = false; return; }
@@ -2696,7 +2803,8 @@ function updateCarEntity(c, dt) {
     c.speed *= Math.max(0, 1 - 3 * dt); c.wreckT += dt; c.smokeT -= dt;
     if (c.smokeT <= 0) { c.smokeT = 0.18; emit(c.pos.clone().addScaledVector(c.dir, 1.4), 1, 2, 1.2, 3); }
     if (c.wreckT > 22 && c.d2 > 60 * 60) respawnCar(c);
-  } else if (c.ai === 'cruise') [th, st, br] = aiCruise(c, dt);
+  } else if (c.sunk) br = true;
+  else if (c.ai === 'cruise') [th, st, br] = aiCruise(c, dt);
   else if (c.ai === 'pursue') [th, st, br] = aiPursue(c, dt);
   else if (c.ai === 'free') {
     [th, st, br] = aiFree(c, dt);
@@ -2719,6 +2827,25 @@ function copShoot(p, dist) {
   fireBullet(_mz, _aim, 'c', 6);
   emit(_mz, 2, 1, 2, 1); SFX.shot(clamp(1 - dist / 70, 0.12, 0.7));
 }
+function pedSwim(p, dt) {
+  const pm = p.pm;
+  islGrad(p.dir, _t1); turnToward(p, _t1, 12 * dt); slide(p, p.fwd, 4.8 * dt);   // rychle ke břehu
+  collideStatic(p, 0, 0.4);
+  landSD(p.dir);
+  p.h += (SWIM_H + Math.sin(state.t * 2.4 + p.phase) * 0.05 - p.h) * Math.min(1, dt * 6); p.vh = 0;
+  if (LS_I > 0.7) { p.swim = false; p.h = Math.min(p.h + 1.2, 0); pm.root.rotation.x = 0; pm.root.position.y = 0; }
+  else {
+    if (p.cop && p.ai === 'pursue') {        // policista ve vodě pořád střílí
+      const dist = p.pos.distanceTo(P.pos);
+      p.losT -= dt; if (p.losT <= 0) { p.losT = 0.3 + Math.random() * 0.2; p.los = dist < 60 && hasLOS(p.pos, P.pos); }
+      p.shootCd -= dt;
+      if (p.los && dist < 34 && dist > 3 && p.shootCd <= 0) { copShoot(p, dist); p.shootCd = rand(0.7, 1.2); }
+    }
+    pm.root.rotation.x += (1.38 - pm.root.rotation.x) * Math.min(1, dt * 8); pm.root.position.y = 0.15;
+    const kk = Math.sin(state.t * 9 + p.phase) * 0.5; pm.legL.rotation.x = kk; pm.legR.rotation.x = -kk;
+  }
+  syncEnt(p);
+}
 function updatePed(p, dt) {
   p.mesh.visible = p.d2 < 135 * 135;
   if (p.d2 > 230 * 230 && !p.dead) return;
@@ -2726,16 +2853,17 @@ function updatePed(p, dt) {
   if (p.dead) {
     p.deadT += dt; p.fall = Math.min(1, p.fall + dt * 3.5);
     pm.root.rotation.x = -Math.PI / 2 * p.fall; pm.root.position.y = 0.14 * p.fall;
-    if (p.vh !== 0 || p.h > 0) { p.vh -= 28 * dt; p.h += p.vh * dt; if (p.h <= 0) { p.h = 0; p.vh = 0; } }
+    { const fl = p.swim ? SWIM_TOP - 0.05 : 0; if (p.vh !== 0 || p.h > fl) { p.vh -= 28 * dt; p.h += p.vh * dt; if (p.h <= fl) { p.h = fl; p.vh = 0; } } }
     if (p.deadT > 9 && p.d2 > 40 * 40) {
-      pm.root.rotation.x = 0; pm.root.position.y = 0;
+      pm.root.rotation.x = 0; pm.root.position.y = 0; p.swim = false; p.h = 0;
       if (p.reinf) { removeEnt(p); return; }
       p.ai = p.cop ? 'walk' : 'walk'; placePedInCity(p, p.city || pick(cities));
     }
     syncEnt(p); return;
   }
+  if (p.swim) { pedSwim(p, dt); return; }
   if (!(p.cop && p.ai === 'pursue') && p.d2 < 90 * 90 && dodgeCars(p, dt)) {
-    collideStatic(p, 0, 0.4); keepOnLand(p, 0.5);
+    collideStatic(p, 0, 0.4); pedEdge(p, 0.5, true);      // při úhybu před autem může spadnout do vody
     p.vh -= 28 * dt; p.h += p.vh * dt; if (p.h < 0) { p.h = 0; p.vh = 0; }
     p.phase += 8 * dt * 1.7; const swd = Math.sin(p.phase) * 0.8; pm.legL.rotation.x = swd; pm.legR.rotation.x = -swd;
     syncEnt(p); return;
@@ -2796,6 +2924,7 @@ function updatePed(p, dt) {
    ==================================================================== */
 const nearCars = [];
 function collideCars(a, b) {
+  if (a.sunk || b.sunk) return;
   if (a.pos.distanceToSquared(b.pos) > 36) return;
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
     _c1.copy(a.pos).addScaledVector(a.fwd, OFFS[i]); _c2.copy(b.pos).addScaledVector(b.fwd, OFFS[j]);
@@ -2806,6 +2935,7 @@ function collideCars(a, b) {
     const va = a.speed, vb = b.speed, fa = a.fwd.dot(n), fb = b.fwd.dot(n);
     const vn = va * fa - vb * fb;
     _t2.copy(n); slide(a, _t2.negate(), ov * 0.5); slide(b, n, ov * 0.5);
+    if (vn > 4 && (a === P.vehicle || b === P.vehicle)) { a.noWall = b.noWall = 3.5; }
     if (vn > 1) {
       const jmp = vn * 0.65;
       a.speed -= jmp * fa; b.speed += jmp * fb;
@@ -2848,7 +2978,12 @@ function updateBullets(dt) {
     b.m.position.copy(b.pos).addScaledVector(b.vel, -0.006);
     if (b.life <= 0) { b.on = false; b.m.visible = false; continue; }
     const len = b.pos.length();
-    if (len < G - 0.1) { emit(b.pos, 3, 1, 2.5, 2); b.on = false; b.m.visible = false; continue; }
+    if (len < G - 0.1) {      // pod úrovní ostrova: nad vodou letí dál až k hladině
+      if (!(len > WATER_R && landSD(_d.copy(b.pos).normalize()) < -0.2)) {
+        if (len <= WATER_R + 0.3) emit(_d.copy(b.pos).setLength(WATER_R + 0.2), 4, 2, 3, 3); else emit(b.pos, 3, 1, 2.5, 2);
+        b.on = false; b.m.visible = false; continue;
+      }
+    }
     const hgt = len - G; let dead = false;
     for (let i = 0; i < boxes.length; i++) {
       const o = boxes[i]; if (hgt >= o.hgt) continue;
@@ -2857,7 +2992,15 @@ function updateBullets(dt) {
     }
     if (dead) { b.on = false; b.m.visible = false; continue; }
     if (b.owner === 'p') {
-      for (const p of peds) {
+      if (NET.mode === 'host' || NET.mode === 'client') for (const [rid, R] of remotes) {
+        if (!R.init) continue;
+        const jv = !!(R.jmesh && R.jmesh.visible);
+        if (!jv && !(R.root && R.root.visible) && !(R.car && R.car.visible)) continue;
+        if (jv) _c1.copy(R.pos); else _c1.copy(R.pos).addScaledVector(R.dir, R.veh ? 0.8 : 0.95);
+        const rr = jv ? 3.2 : (R.veh ? 1.7 : 0.7);
+        if (segDist2(b.prev, b.pos, _c1) < rr * rr) { emit(_c1, 5, 0, 3, 2); netSendTo(rid, { t: 'hit', d: b.dmg }); dead = true; break; }
+      }
+      if (!dead) for (const p of peds) {
         if (p.dead || p.d2 > 120 * 120) continue;
         _c1.copy(p.pos).addScaledVector(p.dir, 0.95);
         if (segDist2(b.prev, b.pos, _c1) < 0.6 * 0.6) { damagePed(p, b.dmg, true, _c1); dead = true; break; }
@@ -2984,6 +3127,18 @@ function updateCamera(rawDt, menu) {
     const err = signedAngle(camFwd, P.vehicle.fwd, up);
     rotAbout(camFwd, up, err * Math.min(1, rawDt * (Math.abs(P.vehicle.speed) > 3 ? 2.4 : 0.6)));
   }
+  const fp = !!P.aimFP && !menu && !P.vehicle && !P.fall;
+  document.body.classList.toggle('aimfp', fp);
+  if (fp) {                                   // první osoba (bodycam)
+    _ct.copy(F.pos).addScaledVector(up, 1.62).addScaledVector(camFwd, 0.28);
+    camPos.copy(_ct); camera.position.copy(camPos); camera.up.copy(up);
+    document.body.classList.toggle('uw', !P.cen && camPos.length() < WATER_R - 0.05);
+    _p2.copy(camFwd).multiplyScalar(Math.cos(camPitch)).addScaledVector(up, -Math.sin(camPitch)).multiplyScalar(14).add(_ct);
+    camera.lookAt(_p2); camera.updateMatrixWorld(); camera.getWorldDirection(camDir);
+    if (Math.abs(camera.fov - 54) > 0.05) { camera.fov = lerp(camera.fov, 54, Math.min(1, rawDt * 9)); camera.updateProjectionMatrix(); }
+    updateFog(altAbove(camPos)); sky.position.copy(camPos); skyMat.uniforms.uUp.value.copy(up); updateSky(rawDt); updateStreaming(rawDt);
+    return;
+  }
   const tDist = menu ? 12 : (P.vehicle ? 9.5 : (P.fall ? 9 : 6.2));
   camDist = lerp(camDist, tDist, Math.min(1, rawDt * 4));
   _cr.crossVectors(camFwd, up).normalize();
@@ -2994,8 +3149,9 @@ function updateCamera(rawDt, menu) {
   if (blockedPoint(camPos)) {
     for (let k = 0.88; k > 0.15; k -= 0.12) { _p2.copy(tp).lerp(camPos, k); if (!blockedPoint(_p2)) { camPos.copy(_p2); break; } if (k < 0.2) camPos.copy(_p2); }
   }
-  if (camPos.length() < G + 0.6) camPos.setLength(G + 0.6);
+  { const minR = (P.swim && !P.cen && P.h < SWIM_TOP - 0.7) ? SEABED_R + 0.4 : G + 0.6; if (camPos.length() < minR) camPos.setLength(minR); }
   camera.position.copy(camPos); camera.up.copy(up);
+  document.body.classList.toggle('uw', !P.cen && camPos.length() < WATER_R - 0.05 && !P.jet);
   _p2.copy(tp).addScaledVector(camFwd, 14);
   camera.lookAt(_p2); camera.updateMatrixWorld();
   camera.getWorldDirection(camDir);
@@ -3276,6 +3432,11 @@ function resetJet(j) { setJetPose(j, j.home.dir, j.home.fwd); for (const f of j.
 function crashJet(j, kind) {
   emit(j.pos, 44, 3, 15, 6); emit(j.pos, 24, 1, 10, 5); emit(j.pos, 16, 2, 7, 4); SFX.boom();
   const mine = P.jet === j;
+  if (kind === 'water') {           // ve vodě stíhačka nefunguje: potopí se, pilot plave
+    emit(j.pos, 40, 2, 12, 6); emit(j.pos, 20, 2, 7, 4); SFX.crash(0.8);
+    if (mine) { toast(t('jetWater'), 3200); P.pos.copy(j.pos); leaveJet(true); P.h = 0; }
+    resetJet(j); return;
+  }
   if (mine) { toast(t(kind === 'sun' ? 'jetSun' : 'jetCrash'), 2400); P.pos.copy(j.pos); leaveJet(true); resetJet(j); P.health = 0; die('wasted'); }
   else resetJet(j);
 }
@@ -3302,22 +3463,33 @@ function stepJet(j, dt, boost, keyS, keyW, kPitch) {
     if (r - pl.r < nd) { nd = r - pl.r; near = pl; }
   }
   const sp = v.length();
-  // tah: v atmosféře plynule podle páky, ve vesmíru jen když držíš W / turbo (jinak na loď nic nepůsobí)
   const brake = atm < 0.3 ? keyS : (keyS && j.th <= 0.001);
-  _ja.addScaledVector(_jF, JET.T * (boost ? JET.boostK : (j.th * atm + (keyW ? 1 : 0) * (1 - atm))));
-  // odpor jen v atmosféře
-  _ja.addScaledVector(v, -0.30 * atm);
-  // atmosféra: rychlost se stáčí za nosem + vztlak proti gravitaci
-  if (atm > 0.02 && sp > 2) {
-    const k = 1 - Math.exp(-2.6 * atm * dt);
-    _jd.copy(v).divideScalar(sp).lerp(_jF, k).normalize(); v.copy(_jd).multiplyScalar(sp);
-    _ja.addScaledVector(_jU, Math.min(1.1, (sp / 58) * (sp / 58)) * atm * gmag * 0.96);
+  const spaceArcade = assist && atm < 0.3 && gmag < 3;
+  if (spaceArcade) {
+    // vesmír (arkádově): rychlost vždy míří přesně tam, kam míří nos; nic nedoznívá ani nesnáší bokem
+    let s = Math.max(v.dot(_jF), 0) * 0.4 + sp * 0.6;
+    if (boost || keyW) s = Math.min(s + (boost ? 160 : 80) * dt, boost ? 260 : 150);
+    else if (keyS) s = Math.max(0, s - 140 * dt);
+    else s *= Math.exp(-6 * dt);
+    if (s < 0.05) s = 0;
+    v.copy(_jF).multiplyScalar(s);
+  } else {
+  // tah: v atmosféře plynule podle páky, ve vesmíru jen když držíš W / turbo (jinak na loď nic nepůsobí)
+    _ja.addScaledVector(_jF, JET.T * (boost ? JET.boostK : (j.th * atm + (keyW ? 1 : 0) * (1 - atm))));
+    // odpor jen v atmosféře
+    _ja.addScaledVector(v, -0.30 * atm);
+    // atmosféra: rychlost se stáčí za nosem + vztlak proti gravitaci
+    if (atm > 0.02 && sp > 2) {
+      const k = 1 - Math.exp(-2.6 * atm * dt);
+      _jd.copy(v).divideScalar(sp).lerp(_jF, k).normalize(); v.copy(_jd).multiplyScalar(sp);
+      _ja.addScaledVector(_jU, Math.min(1.1, (sp / 58) * (sp / 58)) * atm * gmag * 0.96);
+    }
+    if (assist && atm < 0.3 && !keyW && !boost && sp > 0.01) v.multiplyScalar(Math.exp(-1.7 * dt));      // stabilizace: bez vstupu se loď ve vesmíru zastaví
+    if (brake && sp > 0.01) { const dv = 30 * dt; if (sp <= dv) v.set(0, 0, 0); else v.multiplyScalar(1 - dv / sp); }
+    v.addScaledVector(_ja, dt);
+    const cap = atm > 0.3 ? (boost ? JET.capBoost : JET.capAtm) : JET.capSpace, vl = v.length();
+    if (vl > cap) v.multiplyScalar(1 - Math.min(1, 4 * dt) * (1 - cap / vl));
   }
-  if (assist && atm < 0.3 && !keyW && !boost && sp > 0.01) v.multiplyScalar(Math.exp(-1.7 * dt));      // stabilizace: bez vstupu se loď ve vesmíru zastaví
-  if (brake && sp > 0.01) { const dv = 30 * dt; if (sp <= dv) v.set(0, 0, 0); else v.multiplyScalar(1 - dv / sp); }
-  v.addScaledVector(_ja, dt);
-  const cap = atm > 0.3 ? (boost ? JET.capBoost : JET.capAtm) : JET.capSpace, vl = v.length();
-  if (vl > cap) v.multiplyScalar(1 - Math.min(1, 4 * dt) * (1 - cap / vl));
   p.addScaledVector(v, dt);
   // pád při malé rychlosti v atmosféře (nos klesá)
   if (atm > 0.5 && !j.grounded && sp < 30) rotLocal(j, (1 - sp / 30) * 0.35 * dt, 0, 0);
@@ -3360,33 +3532,35 @@ function updateJet(dt) {
   const j = P.jet, K = ctl.keys;
   const interact = ctl.interactPressed; ctl.interactPressed = false; ctl.jumpPressed = false;
   // myš / dotyk / šipky = řízení
-  const freeLook = !ctl.locked && !ctl.lockMode && !isTouch;
-  if (freeLook && lmx !== null && mouseIn) {
-    const ex = lmx / innerWidth, ey = lmy / innerHeight;
-    if (ex < 0.06) ctl.lookDX -= (0.06 - ex) / 0.06 * dt * 700; else if (ex > 0.94) ctl.lookDX += (ex - 0.94) / 0.06 * dt * 700;
-    if (ey < 0.05) ctl.lookDY -= (0.05 - ey) / 0.05 * dt * 500; else if (ey > 0.95) ctl.lookDY += (ey - 0.95) / 0.05 * dt * 500;
-  }
+  const freeLook = freeLookNow();
   if (freeLook !== lastFreeLook) { lastFreeLook = freeLook; document.body.style.cursor = freeLook ? 'crosshair' : ''; }
   const sens = isTouch ? 0.0042 : 0.0030;
-  const mdx = clamp(ctl.lookDX * sens, -0.15, 0.15), mdy = clamp(ctl.lookDY * sens, -0.15, 0.15);
+  // myš = držení šipky: dokud táhneš (rychlost pohybu), je „šipka stisknutá"; po zastavení myši se pustí
+  const jm = ctl.mstick, rdt = Math.max(dt, 1e-3);
+  if (!isTouch || performance.now() - lastTouchT > 900) {
+    const tx = clamp(ctl.lookDX / rdt / 260, -1, 1), ty = clamp(ctl.lookDY / rdt / 260, -1, 1), jdec = Math.exp(-9 * dt);
+    jm.x = Math.abs(tx) >= Math.abs(jm.x) ? tx : jm.x * jdec; jm.y = Math.abs(ty) >= Math.abs(jm.y) ? ty : jm.y * jdec;
+  } else { jm.x = jm.y = 0; }
   ctl.lookDX = ctl.lookDY = 0;
   if (interact) {
     if (j.grounded && j.vel.length() < 7) { leaveJet(false); return; }
-    bailOut(j); return;
+    if (jetInfo.g > 0.5) { bailOut(j); return; }
+    toast(t('jetNoSpace'), 2200);
   }
   // klávesy
-  let pIn = ((K.ArrowDown ? 1 : 0) - (K.ArrowUp ? 1 : 0)) + ctl.stick.y;
-  let yIn = ((K.ArrowLeft ? 1 : 0) - (K.ArrowRight ? 1 : 0)) + ((K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0)) + ((K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) * 0.5 - ctl.stick.x;
-  const rIn = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + ctl.stick.x * 0.8;
+  // sjednocené ovládání: W/S = tah, A/D = náklon (+ trochu zatáčení), šipky = klopení a zatáčení (dotyk: levá polovina = WSAD, pravá = šipky)
+  const sx = ctl.stick.x, sy = ctl.stick.y, tW = (K.KeyW ? 1 : 0) + Math.max(0, -sy), tS = (K.KeyS ? 1 : 0) + Math.max(0, sy);
+  let pIn = clamp(((K.ArrowDown ? 1 : 0) - (K.ArrowUp ? 1 : 0)) + ctl.rstick.y + jm.y, -1, 1);
+  let yIn = clamp(((K.ArrowLeft ? 1 : 0) - (K.ArrowRight ? 1 : 0)) - ctl.rstick.x - jm.x + ((K.KeyQ ? 1 : 0) - (K.KeyE ? 1 : 0)) + ((K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0)) * 0.5 - sx * 0.5, -1.5, 1.5);
+  const rIn = clamp((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + sx, -1, 1);
   const boost = !!(K.Space || K.ShiftLeft || K.ShiftRight || ctl.jumpHeld);
-  if (K.KeyW) j.th = Math.min(1, j.th + 0.7 * dt);
-  if (K.KeyS) j.th = Math.max(0, j.th - 0.9 * dt);
-  if (isTouch) { if (ctl.jumpHeld) j.th = Math.max(j.th, 0.75); if (ctl.stick.y > 0.85) j.th = Math.max(0, j.th - 0.9 * dt); }
+  j.th = clamp(j.th + (0.7 * Math.min(1, tW) - 0.9 * Math.min(1, tS)) * dt, 0, 1);
+  if (isTouch && ctl.jumpHeld) j.th = Math.max(j.th, 0.75);
   if (K.KeyC && !jetCPrev) { jetAssist = !jetAssist; toast(t(jetAssist ? 'jetAsOn' : 'jetAsOff'), 1800); }
   jetCPrev = !!K.KeyC;
   // natočení
-  let ax = pIn * 1.5 * dt + mdy, ay = yIn * 0.95 * dt - mdx, az = rIn * 2.3 * dt + mdx * 0.45;
-  if (!j.grounded && jetInfo.atm > 0.3 && Math.abs(rIn) < 0.05 && Math.abs(mdx) < 0.002) {     // automatické srovnání náklonu
+  let ax = pIn * 1.5 * dt, ay = yIn * 0.95 * dt, az = rIn * 2.3 * dt;
+  if (!j.grounded && jetInfo.atm > 0.3 && Math.abs(rIn) < 0.05) {     // automatické srovnání náklonu
     _jd.copy(j.pos).sub(jetInfo.near.c).normalize(); _jF.set(0, 0, 1).applyQuaternion(j.q); _jU.set(0, 1, 0).applyQuaternion(j.q);
     _jtp.copy(_jd).addScaledVector(_jF, -_jd.dot(_jF));
     if (_jtp.lengthSq() > 0.08) { _jtp.normalize(); az += signedAngle(_jU, _jtp, _jF) * (1 - Math.exp(-1.1 * jetInfo.atm * dt)); }
@@ -3398,7 +3572,7 @@ function updateJet(dt) {
   // fyzika (podkroky, aby nic neprolétlo)
   const n = clamp(Math.ceil(j.vel.length() * dt / 2.5), 1, 8), h = dt / n;
   let crash = null;
-  for (let i = 0; i < n && !crash; i++) crash = stepJet(j, h, boost, !!K.KeyS || (isTouch && ctl.stick.y > 0.85), !!K.KeyW, -pIn - mdy * 8);
+  for (let i = 0; i < n && !crash; i++) crash = stepJet(j, h, boost, tS > 0.5, tW > 0.5, -pIn);
   if (crash) { crashJet(j, crash); return; }
   // zbraně
   j.fireCd -= dt;
@@ -3505,6 +3679,9 @@ function updateFall(dt, mx, my, jump, interact) {
   const k = gi.atm * (FALL.kFree + (FALL.kChute - FALL.kFree) * f.chute);
   _fa.addScaledVector(v, -k);
   _jup.copy(pos).sub(gi.near.c).normalize();
+  // mimo gravitační pole (vyskočil jsi příliš vysoko): záchranný tah k nejbližší planetě + tlumení, ať se hráč vždy vrátí
+  const pull = clamp(1 - gi.g / 3, 0, 1);
+  if (pull > 0) { _fa.addScaledVector(_jup, -30 * pull); _fa.addScaledVector(v, -0.45 * pull); }
   if (gi.atm > 0.05 && (mx || my)) {              // řízení ve vzduchu
     _cr.crossVectors(camFwd, _jup).normalize(); _jtp.copy(camFwd).multiplyScalar(my).addScaledVector(_cr, mx); flatten(_jtp, _jup);
     if (_jtp.lengthSq() > 1e-4) _fa.addScaledVector(_jtp.normalize(), 7 + 19 * f.chute);
@@ -3703,6 +3880,31 @@ function hostDrop(id) {
   const nm = NET.roster.get(id); NET.conns.delete(id); NET.states.delete(id); NET.rx.delete(id); NET.roster.delete(id);
   broadcastRoster(); if (nm) toast(nm.name + ' ' + t('netLeft'), 1600);
 }
+/** zprávy mezi hráči (zásah, zabití) – přes hostitele */
+function netSendTo(to, msg) {
+  try {
+    if (NET.mode === 'host') { if (to === NET.myId) netRecv(msg, NET.myId); else { const c = NET.conns.get(to); if (c) c.send(Object.assign({ from: NET.myId }, msg)); } }
+    else if (NET.mode === 'client' && NET.conn) NET.conn.send(Object.assign({ to }, msg));
+  } catch (e) {}
+}
+function netRelay(from, m) {               // hostitel předává zprávu cíli (nebo ji zpracuje sám)
+  if (m.to === NET.myId) { netRecv(m, from); return; }
+  const c = NET.conns.get(m.to); if (c) { try { c.send({ t: m.t, from, d: m.d, vn: m.vn }); } catch (e) {} }
+}
+function netRecv(m, from) {
+  if (m.t === 'hit') {
+    if (state.mode !== 'playing') return;
+    P.lastAtk = from; P.lastAtkT = performance.now();
+    hurt((m.d || 10) * ((P.vehicle || P.jet) ? 0.5 : 1));
+  } else if (m.t === 'kill') {
+    toast(t('netKill').replace('{n}', String(m.vn || '?')), 2600); SFX.blip && SFX.blip();
+  }
+}
+function netNotifyDeath() {
+  if (NET.mode === 'off' || !P.lastAtk || performance.now() - (P.lastAtkT || 0) > 5000) return;
+  const r = NET.roster.get(P.lastAtk); if (r) toast(t('netKilled').replace('{n}', r.name), 3200);
+  netSendTo(P.lastAtk, { t: 'kill', vn: NET.name }); P.lastAtk = 0;
+}
 function hostData(conn, m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'probe') { try { conn.send({ t: 'info', n: NET.roster.size, max: NET_MAX, epoch: NET.epoch }); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); return; }
@@ -3725,6 +3927,7 @@ function hostData(conn, m) {
   if (m.t === 'st') { NET.states.set(id, m.d); applyState(id, m.d, performance.now()); }
   else if (m.t === 'shot') { netShotRecv(id, m.o, m.v); for (const [oid, c] of NET.conns) if (oid !== id) { try { c.send({ t: 'shot', id, o: m.o, v: m.v }); } catch (e) {} } }
   else if (m.t === 'bye') hostDrop(id);
+  else if (m.t === 'hit' || m.t === 'kill') netRelay(id, m);
 }
 function becomeHost(slot, pr, fresh) {
   NET.mode = 'host'; NET.hostPeer = pr; NET.slot = slot; NET.hostId = NET.myId = fresh ? 1 : NET.myId;
@@ -3798,6 +4001,7 @@ function clientData(m) {
   else if (m.t === 'roster') applyRoster(m.r);
   else if (m.t === 'shot') netShotRecv(m.id, m.o, m.v);
   else if (m.t === 'bye') onHostLost();
+  else if (m.t === 'hit' || m.t === 'kill') netRecv(m, m.from);
 }
 function onHostLost() {
   if (NET.mode !== 'client') return;
@@ -4025,5 +4229,6 @@ function loop(now) {
 requestAnimationFrame(loop);
 })();
 </script>
-</body>
-</html>
+
+
+</body></html>

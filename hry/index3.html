@@ -1,6 +1,9 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Neon planeta</title>
-<meta name="claude:search" content="3D arcade sandbox on a small planet: drive cars, fly a fighter jet into space, land on a second planet, swim, shoot and play online with up to 50 players. Czech and English. Similar to GTA-style open world games.">
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>NEON PLANETA – 3D akční sandbox</title>
 <style>
 :root{--pink:#ff3d9a;--cyan:#2de2e6;--violet:#1a0b2e;--orange:#ff9a3c;--gold:#ffd23f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -127,6 +130,8 @@ body.aimfp #bodycam{display:block}
 @media (max-width:720px){.bub{font-size:12px;max-width:170px}}
 @media (max-height:440px){#tl{transform:scale(.8);transform-origin:top left}#radarBox,#radar{width:120px;height:120px}}
 </style>
+</head>
+<body>
 <div id="loadErr" style="display:none">Nepodařilo se načíst knihovnu Three.js (CDN).<br>Zkontroluj připojení k internetu a obnov stránku.</div>
 <canvas id="gl"></canvas>
 
@@ -2412,6 +2417,13 @@ function killPed(p, byPlayer) {
 }
 function damagePed(p, dmg, byPlayer, hp) {
   if (p.dead) return;
+  if (isPup(p)) {
+    if (byPlayer) {
+      p.myHitT = state.t; netSendHost({ t: 'npcHit', k: 'p', i: p.sid, d: dmg }); emit(hp, 5, 0, 3, 2); SFX.hit();
+      if (p.cop) { W.heat = Math.max(W.heat, 30); W.stars = starsOf(W.heat); addHeat(30, true, 'copshot', 'crimeCop', 0.5); } else addHeat(8, false, 'shotciv', null, 0.3);
+    }
+    return;
+  }
   p.health -= dmg; emit(hp, 5, 0, 3, 2); SFX.hit();
   if (byPlayer) {
     if (p.cop) { W.heat = Math.max(W.heat, 30); W.stars = starsOf(W.heat); addHeat(30, true, 'copshot', 'crimeCop', 0.5); p.ai = 'pursue'; }
@@ -2423,6 +2435,13 @@ function damagePed(p, dmg, byPlayer, hp) {
 }
 function damageCar(c, dmg, byPlayer, hp) {
   if (c.wreck) return;
+  if (isPup(c)) {
+    if (byPlayer) {
+      c.myHitT = state.t; netSendHost({ t: 'npcHit', k: 'c', i: c.sid, d: dmg }); emit(hp, 4, 1, 3, 2);
+      if (c.cop) { W.heat = Math.max(W.heat, 30); W.stars = starsOf(W.heat); addHeat(20, true, 'copcar', 'crimeCop', 0.8); } else addHeat(8, false, 'carhit', 'crimeRam', 1.5);
+    }
+    return;
+  }
   c.health -= dmg; emit(hp, 4, 1, 3, 2);
   if (c.health > 0 && c.ai !== 'player' && dmg > 0.5) say(c, byPlayer ? 'carHit' : 'crash', { prio: true });
   if (dmg > 6 && !(c.cwT > state.t)) { c.cwT = state.t + 3; witnessSay(c, 'crashWit'); }
@@ -2441,6 +2460,7 @@ function wreckCar(c, byPlayer) {
   if (byPlayer && c.cop) addHeat(20, true, 'copwreck', null, 1);
 }
 function respawnCar(c) {
+  c.mine = false;
   c.sunk = false; c.sunkT = 0; c.h = 0; c.noWall = 0; c.tilt.rotation.x = 0;
   c.wreck = false; c.health = 100; c.body.material = carMat(c.bodyColor);
   if (c.cop && !c.reinf) { c.barR.visible = c.barB.visible = true; }
@@ -2456,18 +2476,20 @@ function bindCam(ent) {
 }
 function nearestCar(maxD) {
   let best = null, bd = maxD * maxD;
-  for (const c of cars) { if (c.wreck || c.sunk) continue; const d = c.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = c; } }
+  for (const c of cars) { if (c.wreck || c.sunk || c.taken) continue; const d = c.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = c; } }
   return best;
 }
 function enterCar(c) {
+  if (NET.mode === 'client' && c.sid !== undefined && !c.taken) { c.taken = true; netSendHost({ t: 'carTake', i: c.sid }); }
   const wasMoving = c.ai === 'cruise' || c.ai === 'pursue';
-  if (c.cop) addHeat(30, true, 'steal', 'crimeSteal', 1);
+  if (c.mine) { /* už je tvoje – znovunastoupení není krádež, policie ho neřeší */ }
+  else if (c.cop) addHeat(30, true, 'steal', 'crimeSteal', 1);
   else if (wasMoving) {
     addHeat(18, true, 'steal', 'crimeSteal', 1);
     const dr = makePed(c.dir, false); dr.city = c.city; dr.dir.copy(c.dir); dr.fwd.copy(c.fwd);
     _left.crossVectors(c.dir, c.fwd); slide(dr, _left, 2.2); dr.state = 'flee'; dr.fleeT = 7; dr.threat.copy(c.pos); dr.reinf = true; dr.driver = true; say(dr, 'carjack', { prio: true }); witnessSay(dr, 'carjackWit');
   } else addHeat(10, false, 'steal', 'crimeSteal', 1);
-  P.vehicle = c; c.ai = 'player'; c.reinf = c.reinf && c.cop;
+  P.vehicle = c; c.ai = 'player'; c.reinf = c.reinf && c.cop; c.mine = true;
   P.mesh.visible = false; bindCam(c); document.body.classList.add('driving'); document.body.classList.remove('foot');
   SFX.blip();
 }
@@ -2477,6 +2499,7 @@ function exitCar(forced) {
   _left.crossVectors(c.dir, c.fwd);
   P.dir.copy(c.dir); P.fwd.copy(c.fwd); P.h = 0; P.vh = 0;
   slide(P, _left, 2.4);
+  if (c.sid !== undefined && c.taken === true) { c.taken = false; netSendHost({ t: 'carDrop', i: c.sid, d: [c.dir.x, c.dir.y, c.dir.z], f: [c.fwd.x, c.fwd.y, c.fwd.z] }); }
   c.ai = 'parked'; c.home = 'parked'; P.vehicle = null; P.mesh.visible = true; bindCam(P);
   if (!forced && jumpSp > 16) { hurt(Math.min(45, (jumpSp - 16) * 1.3)); toast(t('carJump'), 1600); }
   syncEnt(P); document.body.classList.remove('driving'); document.body.classList.add('foot');
@@ -2569,6 +2592,7 @@ function playerShoot() {
 }
 function updatePlayer(dt) {
   P.aimFP = false;
+  if (P.vehicle || P.jet) P.mesh.visible = false;      // postava nesmí zůstat vidět, když sedí ve vozidle
   if (P.jet) { updateJet(dt); return; }
   const K = ctl.keys, mv = _t1;
   // --- kamera: šipky na klávesnici (záloha, když nejde myš) ---
@@ -2794,6 +2818,7 @@ function aiFree(c, dt) {
   return [0.6, Math.sin(state.t * 0.5 + c.dir.x * 5) * 0.4, false];
 }
 function updateCarEntity(c, dt) {
+  if (c.taken) { c.mesh.visible = false; return; }       // auto řídí jiný hráč (zobrazuje se jako jeho vozidlo)
   if (c.sunk && c !== P.vehicle && c.sunkT > 25 && c.d2 > 60 * 60) { respawnCar(c); syncEnt(c); return; }
   const far = c.d2 > 230 * 230 && c.ai !== 'player';
   c.mesh.visible = c.d2 < 140 * 140 || c.ai === 'player';
@@ -2924,7 +2949,7 @@ function updatePed(p, dt) {
    ==================================================================== */
 const nearCars = [];
 function collideCars(a, b) {
-  if (a.sunk || b.sunk) return;
+  if (a.sunk || b.sunk || (isPup(a) && isPup(b))) return;
   if (a.pos.distanceToSquared(b.pos) > 36) return;
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
     _c1.copy(a.pos).addScaledVector(a.fwd, OFFS[i]); _c2.copy(b.pos).addScaledVector(b.fwd, OFFS[j]);
@@ -2952,7 +2977,7 @@ function collideCars(a, b) {
   }
 }
 function carHitsPeds(c) {
-  if (Math.abs(c.speed) < 3.5 || c.wreck) return;
+  if (Math.abs(c.speed) < 3.5 || c.wreck || isPup(c)) return;
   for (const p of peds) {
     if (p.dead || p.d2 > 80 * 80) continue;
     let hit = false;
@@ -2960,6 +2985,12 @@ function carHitsPeds(c) {
     if (!hit) continue;
     const sp = Math.abs(c.speed);
     const mine = c === P.vehicle;
+    if (isPup(p)) {                                   // sdílený chodec: o výsledku rozhodne hostitel
+      if (!mine || state.t - (p.rpcT || -9) < 0.5) continue;
+      p.rpcT = p.myHitT = state.t; netSendHost({ t: 'npcHit', k: 'p', i: p.sid, d: sp * 6 });
+      emit(p.pos.clone().addScaledVector(p.dir, 1), 6, 0, 4, 3); SFX.hit(); c.speed *= 0.93; if (!p.cop) addHeat(12, false, 'run', 'crimeRun', 0.4);
+      continue;
+    }
     p.health -= sp * 6; p.vh = 5; emit(p.pos.clone().addScaledVector(p.dir, 1), 6, 0, 4, 3); SFX.hit();
     c.speed *= 0.93;
     if (p.health <= 0) { p.dead = true; p.deadT = 0; p.ai = 'dead'; witnessSay(p, p.cop ? 'copDown' : 'witnessRun'); if (mine) { if (p.cop) addHeat(30, true, 'copkill', 'crimeCop', 0.3); else addHeat(25, false, 'run', 'crimeRun', 0.4); } }
@@ -3263,6 +3294,7 @@ const WORLD_SEED = 20261204;
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 { const _mr = Math.random; Math.random = mulberry32(WORLD_SEED); try { buildWorld(); } finally { Math.random = _mr; } }
 
+const _popRnd = mulberry32(WORLD_SEED + 1), _mr0 = Math.random; Math.random = _popRnd;      // stejná počáteční populace u všech hráčů
 cities.forEach((city, ci) => {
   for (let i = 0; i < 3; i++) spawnParkedCar(city);
   for (let i = 0; i < 3; i++) spawnCruiseCar(city, false);
@@ -3274,6 +3306,10 @@ cities.forEach((city, ci) => {
 // auta u startu na prvním ostrově
 const startIsl = cities.reduce((a, b) => Math.abs(b.c.dot(SUN) - 0.55) < Math.abs(a.c.dot(SUN) - 0.55) ? b : a);
 for (let i = 0; i < 3; i++) { const c = makeCar(new V3(0, 1, 0), null, false); placeParked(c, startIsl, 22); }
+Math.random = _mr0;
+/** původní (sdílené) NPC mají pevné číslo sid – podle něj hostitel synchronizuje stav ostatním hráčům */
+const peds0 = peds.slice(), cars0 = cars.slice();
+peds0.forEach((p, i) => { p.sid = i; }); cars0.forEach((c, i) => { c.sid = i; });
 
 // hráč
 {
@@ -3407,7 +3443,8 @@ function nearestJet(maxD) {
   return best ? { j: best, d: bd } : null;
 }
 function enterJet(j) {
-  addHeat(10, false, 'steal', 'crimeSteal', 1);
+  if (!j.mine) addHeat(10, false, 'steal', 'crimeSteal', 1);
+  j.mine = true;
   P.jet = j; P.mesh.visible = false; P.cen = null; P.rad = 0; P.pl = 0; jc.init = false; j.fireCd = 0;
   document.body.classList.add('driving', 'flying'); document.body.classList.remove('foot');
   SFX.blip(); toast(t('jetHelp'), 5200);
@@ -3428,7 +3465,7 @@ function leaveJet(forced) {
   for (const f of j.flames) f.visible = false;
   scene.fog.density = 0.0065;
 }
-function resetJet(j) { setJetPose(j, j.home.dir, j.home.fwd); for (const f of j.flames) f.visible = false; }
+function resetJet(j) { j.mine = false; setJetPose(j, j.home.dir, j.home.fwd); for (const f of j.flames) f.visible = false; }
 function crashJet(j, kind) {
   emit(j.pos, 44, 3, 15, 6); emit(j.pos, 24, 1, 10, 5); emit(j.pos, 16, 2, 7, 4); SFX.boom();
   const mine = P.jet === j;
@@ -3731,8 +3768,25 @@ const NET = {
 };
 const remotes = new Map();
 let netBrokerParam = (function () { try { const q = new URLSearchParams(location.search).get('broker'); if (q) { localStorage.setItem('np_broker', q); return q; } return localStorage.getItem('np_broker') || ''; } catch (e) { return ''; } })();
+/* --- spojení přes internet: STUN + TURN (obejití routerů); vlastní TURN: ?turn=url|jméno|heslo  nebo  ?metered=aplikace:apiKey (zdarma na metered.ca) --- */
+let netIceExtra = [];
+(function () {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('turn')) localStorage.setItem('np_turn', q.get('turn'));
+    if (q.get('metered')) localStorage.setItem('np_metered', q.get('metered'));
+    const tp = localStorage.getItem('np_turn');
+    if (tp) { const [u, n, c] = tp.split('|'); if (u) netIceExtra.push({ urls: u.split(';'), username: n || '', credential: c || '' }); }
+    const mt = localStorage.getItem('np_metered');
+    if (mt && mt.includes(':') && window.fetch) { const [app, key] = mt.split(':'); fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key)).then(r => r.json()).then(j => { if (Array.isArray(j)) netIceExtra = netIceExtra.concat(j); }).catch(() => {}); }
+  } catch (e) {}
+})();
+const netIceServers = () => [
+  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
+].concat(netIceExtra);
 const netPeerOpts = () => {
-  const o = { debug: 0 };
+  const o = { debug: 0, config: { iceServers: netIceServers(), iceCandidatePoolSize: 4 } };
   if (netBrokerParam && netBrokerParam !== 'default') { const m = /^(?:(https?):\/\/)?([^:/]+)(?::(\d+))?(\/.*)?$/.exec(netBrokerParam); if (m) { o.host = m[2]; o.secure = m[1] ? m[1] === 'https' : true; o.port = m[3] ? +m[3] : (o.secure ? 443 : 80); if (m[4]) o.path = m[4]; } }
   return Object.assign(o, window.NP_PEER_OPTS || {});
 };
@@ -3855,6 +3909,75 @@ function updateTags() {
   }
 }
 
+/* --- sdílené město: hostitel řídí NPC, ostatní dostávají jejich stav a zobrazují „loutky" --- */
+const NPC_RANGE = 190;
+const isPup = e => NET.mode === 'client' && e.sid !== undefined && !e.taken && e !== P.vehicle;
+function netSendHost(m) { if (NET.mode === 'client' && NET.conn) { try { NET.conn.send(m); } catch (x) {} } }
+function encNpc(e, car) {
+  let fl = 0;
+  if (car) { if (e.wreck) fl |= 4; if (e.sunk) fl |= 8; if (e.ai === 'pursue') fl |= 16; else if (e.ai === 'cruise') fl |= 32; else if (e.ai === 'free') fl |= 64; }
+  else { if (e.dead) fl |= 1; if (e.swim) fl |= 2; if (e.ai === 'pursue') fl |= 16; }
+  return [e.sid, Math.round(e.dir.x * 1e4), Math.round(e.dir.y * 1e4), Math.round(e.dir.z * 1e4), Math.round(e.fwd.x * 1e3), Math.round(e.fwd.y * 1e3), Math.round(e.fwd.z * 1e3),
+    Math.round((e.h || 0) * 100), Math.round((car ? e.speed : e.speedNow) * 10), fl];
+}
+function hostSendNpcs(conn, cs) {
+  if (cs[10]) return;                                    // NPC jsou jen na domovské planetě
+  const cosR = Math.cos(NPC_RANGE / G), pa = [], ca = [];
+  for (const p of peds0) { if (cs[0] * p.dir.x + cs[1] * p.dir.y + cs[2] * p.dir.z >= cosR) pa.push(encNpc(p, false)); }
+  for (const c of cars0) { if (c.taken || c.ai === 'player' || c === P.vehicle) continue; if (cs[0] * c.dir.x + cs[1] * c.dir.y + cs[2] * c.dir.z >= cosR) ca.push(encNpc(c, true)); }
+  try { conn.send({ t: 'npc', p: pa, c: ca }); } catch (x) {}
+}
+function setNet(e, a, now) {
+  const n = e.nt || (e.nt = { dir: new V3(), fwd: new V3(), h: 0, sp: 0, fl: 0, t: 0, init: false });
+  n.dir.set(a[1] / 1e4, a[2] / 1e4, a[3] / 1e4).normalize(); n.fwd.set(a[4] / 1e3, a[5] / 1e3, a[6] / 1e3); n.h = a[7] / 100; n.sp = a[8] / 10; n.fl = a[9]; n.t = now;
+  if (!n.init) { n.init = true; e.dir.copy(n.dir); e.fwd.copy(n.fwd); e.h = n.h; }
+}
+function applyNpcs(m) {
+  const now = performance.now();
+  if (Array.isArray(m.p)) for (const a of m.p) { const p = peds0[a[0]]; if (p) setNet(p, a, now); }
+  if (Array.isArray(m.c)) for (const a of m.c) { const c = cars0[a[0]]; if (c && !c.taken) setNet(c, a, now); }
+}
+function puppetCar(c, dt) {
+  const n = c.nt, now = performance.now();
+  if (!n || now - n.t > 1500) { c.mesh.visible = false; return; }
+  const k = 1 - Math.exp(-14 * dt);
+  c.dir.lerp(n.dir, k).normalize(); c.fwd.lerp(n.fwd, k); flatten(c.fwd, c.dir).normalize();
+  c.h += (n.h - c.h) * k; c.speed = n.sp;
+  const wreck = !!(n.fl & 4);
+  if (wreck && !c.wreck) { c.wreck = true; c.ai = 'wreck'; c.body.material = matWreck; if (c.barR) c.barR.visible = c.barB.visible = false; emit(c.pos.clone().addScaledVector(c.dir, 1), 24, 3, 7, 6); }
+  else if (!wreck && c.wreck) { c.wreck = false; c.health = 100; c.body.material = carMat(c.bodyColor); }
+  if (!c.wreck) c.ai = (n.fl & 16) ? 'pursue' : (n.fl & 32) ? 'cruise' : (n.fl & 64) ? 'free' : 'parked';
+  c.sunk = !!(n.fl & 8); c.tilt.rotation.x = c.sunk ? 0.28 : 0;
+  if (c.barR) { const on = c.ai === 'pursue' && !c.wreck, ph = Math.floor(state.t * 7) & 1; c.barR.visible = on ? !!ph : false; c.barB.visible = on ? !ph : false; }
+  c.mesh.visible = c.d2 < 140 * 140;
+  syncEnt(c);
+}
+function puppetPed(p, dt) {
+  const n = p.nt, now = performance.now(), pm = p.pm;
+  if (!n || now - n.t > 1500) { p.mesh.visible = false; return; }
+  p.mesh.visible = p.d2 < 135 * 135;
+  const dead = !!(n.fl & 1), k = 1 - Math.exp(-14 * dt);
+  if (dead && !p.dead) {
+    p.dead = true; p.deadT = 0; p.ai = 'dead'; p.fall = 0; emit(p.pos.clone().addScaledVector(p.dir, 1), 10, 0, 4, 3);
+    if (state.t - (p.myHitT || -9) < 2.5) { if (p.cop) addHeat(25, true, 'copkill', 'crimeCop', 0.2); else addHeat(17, false, 'kill', 'crimeKill', 0.2); }
+  } else if (!dead && p.dead) { p.dead = false; p.fall = 0; p.deadT = 0; pm.root.rotation.x = 0; pm.root.position.y = 0; p.health = p.cop ? 60 : 30; }
+  p.dir.lerp(n.dir, k).normalize(); p.fwd.lerp(n.fwd, k); flatten(p.fwd, p.dir).normalize(); p.h += (n.h - p.h) * k;
+  p.swim = !!(n.fl & 2);
+  if (p.dead) { p.fall = Math.min(1, p.fall + dt * 3.5); pm.root.rotation.x = -Math.PI / 2 * p.fall; pm.root.position.y = 0.14 * p.fall; }
+  else {
+    p.ai = (n.fl & 16) ? 'pursue' : (p.ai === 'pursue' || p.ai === 'dead' ? 'walk' : p.ai); p.speedNow = n.sp;
+    if (p.swim) {
+      pm.root.rotation.x += (1.38 - pm.root.rotation.x) * Math.min(1, dt * 8); pm.root.position.y = 0.15;
+      const kk = Math.sin(state.t * 9 + p.phase) * 0.5; pm.legL.rotation.x = kk; pm.legR.rotation.x = -kk;
+    } else {
+      pm.root.rotation.x += (0 - pm.root.rotation.x) * Math.min(1, dt * 8);
+      p.phase += Math.abs(n.sp) * dt * 1.7; const sw = Math.sin(p.phase) * 0.8 * Math.min(1, Math.abs(n.sp) / 5);
+      pm.legL.rotation.x = sw; pm.legR.rotation.x = -sw; pm.root.position.y = Math.abs(Math.sin(p.phase)) * 0.06 * Math.min(1, Math.abs(n.sp) / 5);
+    }
+  }
+  syncEnt(p);
+}
+
 /* --- hostitel --- */
 function hostSendSnaps() {
   const mine = NET.states.get(NET.myId);
@@ -3868,6 +3991,7 @@ function hostSendSnaps() {
       out.push([oid, ...st]);
     }
     try { conn.send({ t: 'snap', p: out }); } catch (e) {}
+    hostSendNpcs(conn, cs);
   }
 }
 function hostAccept(conn) {
@@ -3877,6 +4001,7 @@ function hostAccept(conn) {
 }
 function hostDrop(id) {
   if (!NET.roster.has(id) && !NET.conns.has(id)) return;
+  for (const c of cars0) if (c.taken === id) { c.taken = 0; c.ai = 'parked'; c.home = 'parked'; c.speed = 0; }
   const nm = NET.roster.get(id); NET.conns.delete(id); NET.states.delete(id); NET.rx.delete(id); NET.roster.delete(id);
   broadcastRoster(); if (nm) toast(nm.name + ' ' + t('netLeft'), 1600);
 }
@@ -3928,6 +4053,15 @@ function hostData(conn, m) {
   else if (m.t === 'shot') { netShotRecv(id, m.o, m.v); for (const [oid, c] of NET.conns) if (oid !== id) { try { c.send({ t: 'shot', id, o: m.o, v: m.v }); } catch (e) {} } }
   else if (m.t === 'bye') hostDrop(id);
   else if (m.t === 'hit' || m.t === 'kill') netRelay(id, m);
+  else if (m.t === 'npcHit') {                       // hráč zasáhl sdílené NPC – hostitel to vyhodnotí
+    const d = clamp(+m.d || 0, 0, 200), e = (m.k === 'c' ? cars0 : peds0)[m.i | 0];
+    if (e && d > 0) { if (m.k === 'c') { if (!e.taken) damageCar(e, d, false, e.pos.clone()); } else damagePed(e, d, false, e.pos.clone()); }
+  } else if (m.t === 'carTake') {
+    const c = cars0[m.i | 0]; if (c && !c.taken && c.ai !== 'player' && !c.wreck && c !== P.vehicle) c.taken = id;
+  } else if (m.t === 'carDrop') {
+    const c = cars0[m.i | 0];
+    if (c && c.taken === id && Array.isArray(m.d) && Array.isArray(m.f)) { c.dir.set(+m.d[0], +m.d[1], +m.d[2]).normalize(); c.fwd.set(+m.f[0], +m.f[1], +m.f[2]); flatten(c.fwd, c.dir).normalize(); c.speed = 0; c.h = 0; c.taken = 0; c.ai = 'parked'; c.home = 'parked'; syncEnt(c); }
+  }
 }
 function becomeHost(slot, pr, fresh) {
   NET.mode = 'host'; NET.hostPeer = pr; NET.slot = slot; NET.hostId = NET.myId = fresh ? 1 : NET.myId;
@@ -3998,6 +4132,7 @@ function connectToSlot(slot, hello, done) {
 function clientData(m) {
   NET.lastRx = performance.now();
   if (m.t === 'snap') { const now = performance.now(); for (const e of m.p) applyState(e[0], e.slice(1), now); }
+  else if (m.t === 'npc') applyNpcs(m);
   else if (m.t === 'roster') applyRoster(m.r);
   else if (m.t === 'shot') netShotRecv(m.id, m.o, m.v);
   else if (m.t === 'bye') onHostLost();
@@ -4194,10 +4329,10 @@ function update(dt, raw) {
   computeNear();
   if (state.mode === 'playing') updatePlayer(dt);
   else if (state.mode === 'dead') { P.speedNow = 0; syncEnt(P); }
-  for (let i = 0; i < cars.length; i++) updateCarEntity(cars[i], dt);
-  for (let i = 0; i < peds.length; i++) updatePed(peds[i], dt);
+  for (let i = 0; i < cars.length; i++) { const c = cars[i]; if (isPup(c)) puppetCar(c, dt); else updateCarEntity(c, dt); }
+  for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (isPup(p)) puppetPed(p, dt); else updatePed(p, dt); }
   // srážky aut
-  nearCars.length = 0; for (const c of cars) if (c.d2 < 90 * 90) nearCars.push(c);
+  nearCars.length = 0; for (const c of cars) if (c.d2 < 90 * 90 && !c.taken) nearCars.push(c);
   for (let i = 0; i < nearCars.length; i++) {
     for (let j = i + 1; j < nearCars.length; j++) collideCars(nearCars[i], nearCars[j]);
     carHitsPeds(nearCars[i]);
@@ -4229,6 +4364,5 @@ function loop(now) {
 requestAnimationFrame(loop);
 })();
 </script>
-
-
-</body></html>
+</body>
+</html>

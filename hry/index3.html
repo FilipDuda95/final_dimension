@@ -523,6 +523,7 @@ window.addEventListener('keydown', e => {
   ctl.keys[e.code] = true;
   if (e.code === 'Space') ctl.jumpPressed = true;
   if (e.code === 'KeyF') ctl.interactPressed = true;
+  if (e.code === 'KeyQ' && state.mode === 'playing' && !P.jet && !P.vehicle) toggleWeapon();
   if (e.code === 'KeyM') { SFX.setMuted(!SFX.isMuted()); applyLang(); }
   if (e.code === 'KeyL') setLang(lang === 'cs' ? 'en' : 'cs');
   if (e.code === 'KeyV' && !isTouch) toggleMouseMode();
@@ -661,6 +662,15 @@ renderer.setClearColor(0x000004);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x6f7fb0, 0.0065);
 const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.15, 9000);
+const vm = new THREE.Group(), vmFlash = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+const vmSword = new THREE.Group(), vmShield = new THREE.Group();
+{ const bm = (w, h, d, c, x, y, z, rx) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); if (rx) m.rotation.x = rx; vm.add(m); return m; };
+  bm(0.06, 0.07, 0.27, 0x2a2d38, 0, 0.02, -0.04); bm(0.045, 0.045, 0.12, 0x15171d, 0, 0.025, -0.23); bm(0.055, 0.12, 0.06, 0x6b4a32, 0, -0.065, 0.06, 0.25); bm(0.07, 0.015, 0.1, 0x555b6b, 0, 0.058, -0.04);
+  { const bx = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); return m; };
+    vmSword.add(bx(0.05, 0.62, 0.012, 0xd7e0ee, 0, 0.36, 0), bx(0.2, 0.035, 0.04, 0xf2b705, 0, 0.04, 0), bx(0.04, 0.14, 0.04, 0x5a3a24, 0, -0.05, 0));
+    vmShield.add(bx(0.36, 0.5, 0.04, 0x2f6fd0, 0, 0, 0), bx(0.12, 0.12, 0.05, 0xd7e0ee, 0, 0, 0.02), bx(0.38, 0.04, 0.05, 0xf2b705, 0, 0.23, 0.01));
+    vmSword.scale.setScalar(0.7); vmShield.scale.setScalar(0.65); for (const o of [vmSword, vmShield]) { o.visible = false; scene.add(o); o.traverse(m => { m.frustumCulled = false; m.renderOrder = 10; }); } }
+  vmFlash.position.set(0, 0.025, -0.34); vmFlash.visible = false; vm.add(vmFlash); vm.visible = false; vm.scale.setScalar(0.62); scene.add(vm); vm.traverse(o => { o.frustumCulled = false; o.renderOrder = 10; }); }
 window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
@@ -1028,9 +1038,9 @@ function genLinks() {
     links.push(lk);
   }
 }
-function nearLink(d, margin) {
+function nearLink(d, margin, skip) {
   for (const lk of links) {
-    if (d.dot(lk.cc) < lk.cosR) continue;
+    if (lk === skip || d.dot(lk.cc) < lk.cosR) continue;
     for (const sg of lk.segs) { if (Math.abs(d.dot(sg.n)) * G > HW + margin) continue; if (d.dot(sg.mA) < -0.03 || d.dot(sg.mB) < -0.03) continue; return true; }
   }
   return false;
@@ -1196,30 +1206,31 @@ function buildRoads() {
       };
       if (prev) {
         _mid.addVectors(prev.aL, cur.aR).normalize(); landSD(_mid);
-        const isBr = LS_I < 0.8;
+        const isBr = LS_I < 0.8, jx = nearLink(_mid, 2.2) || nearLink(prev.cl, 2.2) || nearLink(cur.cl, 2.2);   // křižovatka: zde přejíždí odbočka => bez zábradlí, chodníků, lamp a pilířů
         let T = TR_, bPl = bP, bNl = bN;
         if (isBr) {
           if (!span || span.n >= 3 || spanK !== k - 1) { span = { ed, T: new Tri(), bP: new Batch(), bN: new Batch(), k0: k, n: 0, alive: true, hp: 160 }; eSpans.push(span); }
           span.n++; span.k1 = k; spanK = k; T = span.T; bPl = span.bP; bNl = span.bN;
         } else span = null;
         T.quad(prev.aL, prev.aR, cur.aR, cur.aL, cA);
-        T.quad(prev.swLo, prev.swLi, cur.swLi, cur.swLo, cS); T.quad(prev.swRi, prev.swRo, cur.swRo, cur.swRi, cS);
-        if (k % 2 === 1) T.quad(prev.cl, prev.cr, cur.cr, cur.cl, cL);
+        if (!jx) { T.quad(prev.swLo, prev.swLi, cur.swLi, cur.swLo, cS); T.quad(prev.swRi, prev.swRo, cur.swRo, cur.swRi, cS);
+          if (k % 2 === 1) T.quad(prev.cl, prev.cr, cur.cr, cur.cl, cL); }
         if (isBr) {   // úsek nad vodou => most: paluba, zábradlí
           T.quad(prev.swLo, cur.swLo, cur.bL, prev.bL, cD); T.quad(prev.swRo, cur.swRo, cur.bR, prev.bR, cD);
           T.quad(prev.bL, cur.bL, cur.bR, prev.bR, cDu);
+          if (!jx) {
           T.quad(prev.pLi, prev.pLit, cur.pLit, cur.pLi, cP); T.quad(prev.pLit, prev.pLot, cur.pLot, cur.pLit, cP); T.quad(prev.pLot, prev.swLo, cur.swLo, cur.pLot, cP);
-          T.quad(prev.pRi, prev.pRit, cur.pRit, cur.pRi, cP); T.quad(prev.pRit, prev.pRot, cur.pRot, cur.pRit, cP); T.quad(prev.pRot, prev.swRo, cur.swRo, cur.pRot, cP);
-          if (k % 4 === 0) {   // pilíř mostu až na dno
+          T.quad(prev.pRi, prev.pRit, cur.pRit, cur.pRi, cP); T.quad(prev.pRit, prev.pRot, cur.pRot, cur.pRit, cP); T.quad(prev.pRot, prev.swRo, cur.swRo, cur.pRot, cP); }
+          if (k % 4 === 0 && !jx) {   // pilíř mostu až na dno
             edgeDir(ed, sm / G, 0, dc); edgeFwd(ed, sm / G, 1, fw, dc);
             const depth = (G - 0.75) - (SEABED_R - 0.4), pg = new THREE.BoxGeometry(1.8, depth, 8.0); pg.translate(0, -depth / 2, 0);
             bP.add(pg, basisMatrix(dc, fw, dc.clone().multiplyScalar(G - 0.75)), 0x7d7190, true);
           }
-          if (k % 5 === 2) {   // lampa na zábradlí
+          if (k % 5 === 2 && !jx) {   // lampa na zábradlí
             edgeDir(ed, sm / G, side * 4.15, dc); lx.copy(ed.n).multiplyScalar(-side); flatten(lx, dc).normalize();
             addLamp(dc.clone(), lx.clone(), 0.95, bPl, bNl); side = -side;
           }
-        } else if (k % 8 === 4) {   // lampa na ostrovní části silnice
+        } else if (k % 8 === 4 && !jx) {   // lampa na ostrovní části silnice
           edgeDir(ed, sm / G, side * 4.55, dc); lx.copy(ed.n).multiplyScalar(-side); flatten(lx, dc).normalize();
           addLamp(dc.clone(), lx.clone(), 0, bP, bN); side = -side;
         }
@@ -1251,17 +1262,20 @@ function buildRoads() {
 }
 
 /** zatáčkové silnice k věžákům: asfalt, chodníky, mosty (zničitelné úseky) a napojení na stávající silnice */
+let curLk = null;
+const junctions = [];   // registr křižovatek: {p, a:'edge'|'link', i, lk} - základ pro budoucí napojování silnic
 function buildLinks() {
   const cA = new THREE.Color(0x2d2a3f), cS = new THREE.Color(0x9c8fb0), cL = new THREE.Color(0xf4d35e), cD = new THREE.Color(0x8b7f9e),
     cDu = new THREE.Color(0x5e5472), cP = new THREE.Color(0xcfc3dd);
-  const onMain = p => { for (const ed of edges) { if (p.dot(ed.mA) < 0 || p.dot(ed.mB) < 0) continue; if (Math.abs(p.dot(ed.n)) * G < HW + 1.5) return true; } return false; };
+  const onMain = p => { if (nearLink(p, 1.5, curLk)) return true; for (const ed of edges) { if (p.dot(ed.mA) < 0 || p.dot(ed.mB) < 0) continue; if (Math.abs(p.dot(ed.n)) * G < HW + 1.5) return true; } return false; };
   const mkP = (p, nn, lm, h) => p.clone().multiplyScalar(Math.cos(lm / G)).addScaledVector(nn, Math.sin(lm / G)).normalize().multiplyScalar(G + h);
   const dc = new V3(), fw = new V3(), lx = new V3();
   for (const lk of links) {
-    curGroup = lk.group = new THREE.Group(); lk.group.visible = false; scene.add(curGroup);
+    curLk = lk; curGroup = lk.group = new THREE.Group(); lk.group.visible = false; scene.add(curGroup);
     const pts = lk.pts, n = pts.length, Tn = [], Nn = [];
     for (let i = 0; i < n; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], t = b.clone().sub(a); flatten(t, pts[i]); t.normalize(); Tn.push(t); Nn.push(new V3().crossVectors(pts[i], t).normalize()); }
     const jn = pts.map(onMain);
+    for (let i = 1; i < n; i++) if (jn[i] && !jn[i - 1]) { let e = i; while (e < n && jn[e]) e++; junctions.push({ p: pts[Math.min(n - 1, (i + e) >> 1)].clone(), lk, from: i, to: e - 1 }); }
     const TR_ = new Tri(), bP = new Batch(), bN = new Batch();
     const mk = (k, lm, h) => mkP(pts[k], Nn[k], lm, h), spans = [];
     let prev = null, side = 1, span = null, spanK = -9;
@@ -1315,7 +1329,7 @@ const HWALL = 0.6, HCELL = 1.6, HCOLL = 0.3;
 const _sq = new V3(), _hv = new V3(), _hn = new V3(), _wp = new V3(), _wc = new V3(), _wy = new V3(0, 1, 0);
 let pendH = new Map(), pendS = [], pendK = [], pendC = [], netApplying = false;
 function zeroRange(mesh, start, count) {
-  if (!mesh || !count) return; const a = mesh.geometry.attributes.position; a.array.fill(0, start * 3, (start + count) * 3); a.needsUpdate = true;
+  if (!mesh || !count) return; const a = mesh.geometry.attributes.position; if (!mesh.userData.orig) mesh.userData.orig = a.array.slice(); a.array.fill(0, start * 3, (start + count) * 3); a.needsUpdate = true;
 }
 /* --- úlomky (pool) --- */
 const debris = [], debBox = new THREE.BoxGeometry(1, 1, 1), _dq = new THREE.Quaternion(); let debI = 0;
@@ -1389,10 +1403,10 @@ function updateRubble(dt) {
 /* --- dům: dvouvrstvá zeď (cihla + omítka), okna, dveře, schodiště, patra z dílů --- */
 const matGlass = new THREE.MeshBasicMaterial({ color: 0x9fd6ff, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
 const matGlassT = new THREE.MeshBasicMaterial({ color: 0x66c4f2, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-const matDoor = new THREE.MeshLambertMaterial({ color: 0x7a5236 }), matKnob = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+const matDoor = new THREE.MeshLambertMaterial({ color: 0x7a5236 }), matKnob = new THREE.MeshBasicMaterial({ color: 0xffd23f }), matDoorF = new THREE.MeshLambertMaterial({ color: 0x5a3a24 }), matDoorV = new THREE.MeshLambertMaterial({ color: 0x8e6244 });
 const _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _sh = new V3(), FL4 = [[0.02, 0.02], [0.02, 0.02], [0.02, 0.02], [0.02, 0.02]];
 const movingDoors = new Set(), collapseQ = [], fallQ = [];
-let pendR = [], pendP = [];
+let pendR = [], pendP = [], pendU = [];
 const PT = 0.03, SINK = 1.25, ROOMC = [0xf1e6d0, 0xd6e4ea, 0xe9d6dd, 0xdfe8d0, 0xf3ead2, 0xd9d3ea];
 function houseQuad(bB, base, pts, nrm, uvs, c) {
   _hn.set(nrm[0], nrm[1], nrm[2]).transformDirection(base);
@@ -1411,7 +1425,7 @@ function qf(B, base, axis, sgn, c, a0, a1, y0, y1, col) {
 const qTop = (B, base, xa, xb, za, zb, y, col) => houseQuad(B, base, [[xa, y, zb], [xb, y, zb], [xb, y, za], [xa, y, za]], [0, 1, 0], FL4, col);
 const qBot = (B, base, xa, xb, za, zb, y, col) => houseQuad(B, base, [[xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb]], [0, -1, 0], FL4, col);
 const H_OF = h => h.L * h.lh;
-const LF = 5, DL = 3;   // vrstev na patro, vrstev ve dveřích
+const LF = 5, DL = 4;   // vrstev na patro, vrstev ve dveřích
 function initHouse(h) {
   const f = h.floors, villa = h.kind === 'villa';
   h.nx = villa ? 9 : 18; h.nz = villa ? 9 : 10; h.cw = h.w / h.nx; h.cd = h.d / h.nz; h.props = []; h.stairs = [];
@@ -1730,9 +1744,22 @@ function buildInterior(h, bP) {
     dr.deps = []; for (const [a, b] of nbs) { const mm = h.gm.get((cA.ix + a) * 64 + cA.iz + b); if (mm !== undefined) for (let q = 0; q < DL; q++) dr.deps.push((dr.l0 + q) * M + mm); }
     dr.deps.push((dr.l0 + DL) * M + dr.m);
     const zW = dr.axis === 'x', pw = (zW ? h.cw : h.cd) - 0.2, ph = DH - 0.1;
-    const geo = zW ? new THREE.BoxGeometry(pw, ph, 0.09).translate(pw / 2, ph / 2, 0) : new THREE.BoxGeometry(0.09, ph, pw).translate(0, ph / 2, pw / 2);
-    const leaf = new THREE.Mesh(geo, matDoor), kn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), matKnob);
-    if (zW) kn.position.set(pw - 0.2, ph * 0.4, 0.08 * dr.sgn); else kn.position.set(-0.08 * dr.sgn, ph * 0.4, pw - 0.2);
+    const leaf = new THREE.Group(), kn = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), matKnob); dr.vox = [];
+    const lb = (u0, u1, y0, y1, th, mat, vox) => { const g = new THREE.BoxGeometry(zW ? u1 - u0 : th, y1 - y0, zW ? th : u1 - u0), cu = (u0 + u1) / 2, cy = (y0 + y1) / 2; const m = new THREE.Mesh(g, mat);
+      if (vox) { m.position.set(zW ? cu : 0, cy, zW ? 0 : cu); m.userData.p0 = m.position.clone(); } else g.translate(zW ? cu : 0, cy, zW ? 0 : cu);
+      leaf.add(m); if (vox) dr.vox.push(m); return m; };
+    const lbf = (u0, u1, y0, y1, th) => { const m = lb(u0, u1, y0, y1, th, matDoorF, true); dr.vox.pop(); m.userData.mat = matDoorF; dr.fr.push(m); };
+    const fw = 0.13;                                  // rám křídla + středový panel složený z voxelů
+    dr.fr = []; lbf(0, fw, 0, ph, 0.09); lbf(pw - fw, pw, 0, ph, 0.09); lbf(fw, pw - fw, ph - fw, ph, 0.09); lbf(fw, pw - fw, 0, fw, 0.09);   // 4 části rámu: levý, pravý, horní, spodní
+    { const NC = 3, NR = 1, cw = (pw - 2 * fw) / NC, ch = (ph - 2 * fw) / NR;
+      for (let a = 0; a < NC; a++) for (let b = 0; b < NR; b++) lb(fw + a * cw + 0.015, fw + (a + 1) * cw - 0.015, fw + b * ch + 0.015, fw + (b + 1) * ch - 0.015, 0.07, matDoorV, true); }
+    dr.cov = [];   // krycí desky přes celé dveře (zepředu i zezadu) zakrývají konstrukci; klika je samostatná
+    for (const sd of [1, -1]) {
+      const mk = (ww, hh, th, x0, y0, col) => { const g = new THREE.BoxGeometry(zW ? ww : th, hh, zW ? th : ww); const m = new THREE.Mesh(g, col); m.position.set(zW ? x0 : sd * 0.065, y0, zW ? sd * 0.065 : x0); leaf.add(m); dr.cov.push(m); };
+      mk(pw, ph, 0.03, pw / 2, ph / 2, matDoorCv); mk(pw - 0.34, ph - 0.34, 0.04, pw / 2, ph / 2, matDoorCi);
+    }
+    dr.pw = pw; dr.ph = ph; dr.vn = dr.vox.length; dr.nv = dr.vn; dr.st = [0, 0, 0]; dr.fs = [0, 0, 0, 0]; dr.fw = fw; dr.cwid = (pw - 2 * fw) / 3; dr.knob = true; dr.kn = kn;
+    if (zW) kn.position.set(pw - 0.2, ph * 0.4, 0.12 * dr.sgn); else kn.position.set(-0.12 * dr.sgn, ph * 0.4, pw - 0.2);
     leaf.add(kn); leaf.matrixAutoUpdate = false; leaf.visible = !dr.perm; dr.mesh = leaf; h.isl.group.add(leaf);
     dr.hinge = zW ? [x0 + 0.1, yb, zc] : [xc, yb, z0 + 0.1]; dr.closedHgt = DH; dr.floorY = yb;
     _hv.set(xc, yb + DH / 2, zc).applyMatrix4(base); dr.c = _hv.clone();
@@ -1777,10 +1804,62 @@ function nearestDoor(maxD) {
   }
   return best;
 }
+const _dlc = new V3(), _dh = new V3();
+function doorLeafC(d) { _dlc.set(d.axis === 'x' ? d.pw / 2 : 0, d.ph / 2, d.axis === 'x' ? 0 : d.pw / 2).applyMatrix4(d.mesh.matrix); return _dlc; }
+const matDoorC = new THREE.MeshLambertMaterial({ color: 0x6a4630 }), matDoorCv = new THREE.MeshLambertMaterial({ color: 0x84583a }), matDoorCi = new THREE.MeshLambertMaterial({ color: 0x946645 });
+const _dw = new V3(), _dinv = new THREE.Matrix4();
+function doorWear(d, wp, r) {   // pruhy dveří: 1. zásah = prasklina (nakloní se, třísky), 2. zásah = vypadne jako prkno
+  _dinv.copy(d.mesh.matrix).invert(); _dw.copy(wp).applyMatrix4(_dinv);
+  const u = d.axis === 'x' ? _dw.x : _dw.z, big = (r || 0) > 0.8;
+  const hit = (k) => {
+    const m = d.vox[k]; if (d.st[k] >= 2) return; d.st[k]++;
+    _wc.copy(m.position).applyMatrix4(d.mesh.matrix);
+    if (d.st[k] === 1) { m.rotation.z = rand(-0.14, 0.14); m.rotation.x = rand(-0.05, 0.05); m.position.x += rand(-0.02, 0.02) * (d.axis === 'x' ? 1 : 0); m.material = matDoorC;
+      for (let q = 0; q < 3; q++) { _hv.set(rand(-1, 1), rand(0.5, 1.5), rand(-1, 1)); spawnDebris(_wc, [0.05, rand(0.25, 0.5), 0.04], 0x9a6d4a, _hv, G); } }
+    else { m.visible = false; d.nv--; _hv.set(rand(-1.2, 1.2), rand(0.2, 1), rand(-1.2, 1)); spawnDebris(_wc, [d.cwid * 0.95, d.ph * 0.9, 0.07], 0x8e6244, _hv, G);
+      for (let q = 0; q < 2; q++) { _hv.set(rand(-1, 1), rand(0.5, 1.5), rand(-1, 1)); spawnDebris(_wc, [0.06, rand(0.3, 0.7), 0.04], 0x9a6d4a, _hv, G); } if (P.pos.distanceTo(_wc) < 40) SFX.crash(0.18); }
+  };
+  if (d.cov[0].visible && (d.hp < 32 || (r || 0) > 0.8)) { _wc.copy(wp); for (const m of d.cov) m.visible = false; for (let q = 0; q < 3; q++) { _hv.set(rand(-1, 1), rand(0.5, 1.5), rand(-1, 1)); spawnDebris(_wc, [d.pw * 0.4, 0.5, 0.03], 0x84583a, _hv, G); } }   // krycí desky se rozlomí a odhalí konstrukci
+  const yy = _dw.y, fz = d.fw * 1.8;
+  const fi = u < fz ? 0 : (u > d.pw - fz ? 1 : (yy > d.ph - fz ? 2 : (yy < fz ? 3 : -1)));
+  if (fi >= 0 && !big) {   // zásah do rámu: 1. = povolí se, 2. = ulomí se jen ten díl
+    const m = d.fr[fi]; if (d.fs[fi] < 2) { d.fs[fi]++; _wc.copy(m.position).applyMatrix4(d.mesh.matrix);
+      if (d.fs[fi] === 1) { m.rotation.z = rand(-0.08, 0.08); m.material = matDoorC; for (let q = 0; q < 2; q++) { _hv.set(rand(-1, 1), rand(0.5, 1.5), rand(-1, 1)); spawnDebris(_wc, [0.05, rand(0.25, 0.5), 0.04], 0x6a4630, _hv, G); } }
+      else { m.visible = false; _hv.set(rand(-1.2, 1.2), rand(0.3, 1), rand(-1.2, 1)); spawnDebris(_wc, fi < 2 ? [0.12, d.ph * 0.9, 0.09] : [d.pw * 0.8, 0.12, 0.09], 0x5a3a24, _hv, G); if (P.pos.distanceTo(_wc) < 40) SFX.crash(0.15); } }
+    return;
+  }
+  if (big) d.fr.forEach((m, k) => { if (d.fs[k] < 2) { d.fs[k] = 2; m.visible = false; _wc.copy(m.position).applyMatrix4(d.mesh.matrix); _hv.set(rand(-1, 1), rand(0.5, 1.5), rand(-1, 1)); spawnDebris(_wc, k < 2 ? [0.12, d.ph * 0.9, 0.09] : [d.pw * 0.8, 0.12, 0.09], 0x5a3a24, _hv, G); } });
+  const c = clamp(Math.floor((u - d.fw) / d.cwid), 0, 2); hit(c);
+  if (big) { hit(0); hit(1); hit(2); } else if (d.hp < 18) { for (let k = 0; k < 3 && d.nv > 1; k++) if (d.st[k] < 2) hit(k); }   // těžce poškozené: zbývá jediný pruh
+}
+function resetDoorVis(d) {
+  d.vox.forEach(v => { v.visible = true; v.rotation.set(0, 0, 0); v.position.copy(v.userData.p0); v.material = matDoorV; }); d.fr.forEach(m => { m.visible = true; m.rotation.set(0, 0, 0); m.material = matDoorF; });
+  d.st = [0, 0, 0]; d.fs = [0, 0, 0, 0]; d.nv = d.vn; d.knob = true; d.kn.visible = true; d.cov.forEach(m => m.visible = true);
+}
+const _kw = new V3();
+function doorKnobHit(d, wp, r) {   // zásah do kliky: klika se ulomí (samostatně, prkna ani rám se tím neničí) => dveře jdou otevřít jen opřením
+  if (!d.knob) return false; _kw.copy(d.kn.position).applyMatrix4(d.mesh.matrix); if (_kw.distanceTo(wp) > Math.min(r, 0.3) + 0.22) return false;
+  d.knob = false; d.kn.visible = false; _hv.set(rand(-1, 1), 1.5, rand(-1, 1)); spawnDebris(_kw, [0.12, 0.12, 0.12], 0xffd23f, _hv, G); return true;
+}
+const _pq = new V3();
+function updatePushDoors(dt) {   // dveře bez kliky: hráč je odsouvá tělem (částečně, podle toho, jak se opře)
+  for (const h of allHouses) {
+    if (!h.isl.active || h.cen.distanceToSquared(P.pos) > (h.R + 6) * (h.R + 6)) continue;
+    for (const d of h.dd) {
+      if (!d.live || d.perm || d.knob || d.T) continue;
+      _pq.copy(P.pos).applyMatrix4(h.inv).sub(_dh.set(d.hinge[0], d.hinge[1], d.hinge[2]));
+      const u = d.axis === 'x' ? _pq.x : _pq.z, w = d.axis === 'x' ? _pq.z : _pq.x, yy = _pq.y;
+      let push = 0;
+      if (P.speedNow > 0.3 && u > -0.2 && u < d.pw + 0.2 && yy > -1.0 && yy < d.ph && Math.abs(w) < 1.3) push = clamp((1.3 - Math.abs(w)) / 0.5, 0.3, 1) * (0.4 + 0.6 * clamp(u / d.pw, 0, 1));
+      if (push > 0) { const tg = Math.min(0.62, d.A + dt * 1.1 * (0.5 + push)); if (tg > d.A) { d.A = tg; poseDoor(d); } }
+      else if (d.A > 0.001) { d.A = Math.max(0, d.A - dt * 0.35); poseDoor(d); }   // pomalu se přivírá
+    }
+  }
+}
 function killDoor(h, di, quiet) {
   const d = h && h.dd[di]; if (!d || !d.live) return; d.live = false; d.mesh.visible = false; d.o.hgt = -9;
   if (!netApplying) pendK.push([h.id, di]);
-  if (!quiet) { _hv.set(rand(-1, 1), 1.5, rand(-1, 1)).multiplyScalar(2); spawnDebris(d.c, [0.9, 1.8, 0.1], 0x7a5236, _hv, G); emit(d.c, 6, 2, 3.5, 2); }
+  if (!quiet) { for (let q = 0; q < 4; q++) { _hv.set(rand(-1, 1), rand(0.8, 2), rand(-1, 1)).multiplyScalar(2); spawnDebris(d.c, q < 2 ? [0.1, d.ph * 0.9, 0.08] : [d.pw * 0.9, 0.1, 0.08], 0x5a3a24, _hv, G); } emit(d.c, 8, 2, 3.5, 2); }
 }
 /* --- kolize: plná výška pro body (střely, výhled, kamera), pro těla podle buněk zdi --- */
 function ptBlocked(o, hh, p, bul) {
@@ -1788,7 +1867,11 @@ function ptBlocked(o, hh, p, bul) {
   if (o.pp !== undefined) { if (!bul || !p) return false; const pr = h.props[o.pp]; return pr.live && propHit(pr, _wl2.copy(p).applyMatrix4(h.inv), 0.05); }
   const yl = hh - (o.pos.length() - G);     // výška v rovině domu (planeta se pod okraji domu zakřivuje)
   if (o.k === -2) return h.roofOn && yl > h.PL + H_OF(h) - 0.15 && yl < h.PL + H_OF(h) + h.roofH * 0.6;
-  if (o.dd !== undefined) { const d = h.dd[o.dd]; return d.live && d.A < 0.45 && yl > d.floorY - 0.1 && yl < d.floorY + DL * h.lh; }
+  if (o.dd !== undefined) { const d = h.dd[o.dd]; if (!d.live) return false;
+    if (d.A >= 0.45) { if (!bul || !p) return false;      // otevřené křídlo zasáhne jen střela
+      _wl2.copy(p).applyMatrix4(d.h.inv).sub(_dh.set(d.hinge[0], d.hinge[1], d.hinge[2])); const a = -d.sgn * 1.75 * d.A, c = Math.cos(a), sn = Math.sin(a), x = _wl2.x * c + _wl2.z * sn, z = -_wl2.x * sn + _wl2.z * c, u = d.axis === 'x' ? x : z, w = d.axis === 'x' ? z : x;
+      return u > 0 && u < d.pw && _wl2.y > 0 && _wl2.y < d.ph && Math.abs(w) < 0.16; }
+    return d.A < 0.45 && (bul || d.nv > 1) && yl > d.floorY - 0.1 && yl < d.floorY + DL * h.lh; }
   if (yl < -SINK || yl > H_OF(h) + h.PL) return false;
   const l = Math.max(0, Math.floor((yl - h.PL) / h.lh)); return !!h.alive[l * h.M + o.k];
 }
@@ -1797,13 +1880,13 @@ function entBlocks(o, eh) {
   const yl = eh - (o.pos.length() - G);
   if (o.pp !== undefined) { const pr = h.props[o.pp]; return pr.live && pr.solid && yl < pr.bb[3] - 0.05 && yl > pr.bb[2] - 0.7; }
   if (o.k === -2) return false;
-  if (o.dd !== undefined) { const d = h.dd[o.dd]; return d.live && d.A < 0.45 && yl > d.floorY - 0.6 && yl < d.floorY + DL * h.lh - 0.2; }
+  if (o.dd !== undefined) { const d = h.dd[o.dd]; return d.live && d.A < 0.45 && d.nv > 1 && yl > d.floorY - 0.6 && yl < d.floorY + DL * h.lh - 0.2; }
   const lo = Math.max(0, Math.floor((yl - h.PL + 0.1) / h.lh)), hi = Math.max(lo, Math.floor((yl - h.PL + 1.0) / h.lh));
   for (let l = lo; l <= hi && l < h.L; l++) if (h.alive[l * h.M + o.k]) return true;
   return false;
 }
 function supportH(e) {
-  let best = 0; e.inH = null;
+  let best = 0; e.inH = null; e.inRoom = false;
   for (const h of allHouses) {
     if (!h.isl.active) continue;
     _sh.subVectors(e.pos, h.p0); if (_sh.lengthSq() > h.R2 * h.R2) continue;      // R2 = od paty domu (u vysokých věžáků je střed mnohem výš)
@@ -1815,6 +1898,7 @@ function supportH(e) {
     if (Math.abs(lx) > h.w / 2 - 0.05 || Math.abs(lz) > h.d / 2 - 0.05) continue;
     const sag = Math.sqrt(G * G + lx * lx + lz * lz) - G, eh = e.h - sag;    // výška v rovině domu
     if (eh < H_OF(h) + 0.5) e.inH = h;
+    if (eh < H_OF(h) - 0.3) e.inRoom = true;     // uvnitř budovy (ne na střeše)
     const lim = eh + 0.55, ix = clamp(Math.floor((lx + h.w / 2) / h.cw), 0, h.nx - 1), iz = clamp(Math.floor((lz + h.d / 2) / h.cd), 0, h.nz - 1), Hf = LF * h.lh;
     let hb = (!h.intOff && h.PL <= lim) ? h.PL : -1;
     for (let k = 1; k <= h.top; k++) { const top = h.PL + Hf * k; if (top > lim || top <= hb) continue; const si = h.sm.get(k * 4096 + ix * 64 + iz); if (si !== undefined && h.alive[h.NW + si]) hb = top; }
@@ -1944,9 +2028,11 @@ function damageHouse(h, wp, r, dmg) {
     if (r <= 0.6 && hh > top - 0.25) return;
   }
   for (let di = 0; di < h.dd.length; di++) {
-    const d = h.dd[di]; if (!d.live || d.A > 0.45) continue;
-    const dd = wp.distanceTo(d.c);
-    if (dd < r + 1.2) { d.hp -= dmg * (r <= 0.6 ? 1 : clamp(1 - dd / (r + 1.2), 0.1, 1)); if (d.hp <= 0) killDoor(h, di, false); else emit(wp, 2, 2, 2, 1); if (r <= 0.6 && dd < 1.3) return; }
+    const d = h.dd[di]; if (!d.live) continue;
+    const dc = d.A > 0.45 ? doorLeafC(d) : d.c, dd = wp.distanceTo(dc);
+    if (dd < r + (d.A > 0.45 ? 0.9 : 1.2)) {
+      if (r <= 0.6 && doorKnobHit(d, wp, r)) { emit(wp, 2, 2, 2, 1); return; }      // trefená klika: zlomí se jen ona
+      d.hp -= dmg * (r <= 0.6 ? 1 : clamp(1 - dd / (r + 1.2), 0.1, 1)); if (d.hp <= 0) killDoor(h, di, false); else { doorWear(d, wp, r); doorKnobHit(d, wp, r); emit(wp, 2, 2, 2, 1); } if (r <= 0.6 && dd < 1.3) return; }
   }
   if (h.props.length) {   // nábytek a schody
     if (r <= 0.6) {
@@ -2005,11 +2091,11 @@ function applyWorldDamage(wp, r, dmg) {
   for (const sp of allSpans) { if (sp.alive && wp.distanceToSquared(sp.cen) < (sp.half + r + 9) * (sp.half + r + 9)) damageSpan(sp, wp, r, dmg); }
 }
 function flushWorld() {
-  if (NET.mode === 'host' && (pendH.size || pendC.length || pendS.length || pendK.length || pendR.length || pendP.length)) {
-    const m = { t: 'wd', c: pendC.slice(), h: [...pendH], s: pendS.slice(), k: pendK.slice(), r: pendR.slice(), p: pendP.slice() };
+  if (NET.mode === 'host' && (pendH.size || pendC.length || pendS.length || pendK.length || pendR.length || pendP.length || pendU.length)) {
+    const m = { t: 'wd', c: pendC.slice(), h: [...pendH], s: pendS.slice(), k: pendK.slice(), r: pendR.slice(), p: pendP.slice(), u: pendU.slice() };
     for (const c of NET.conns.values()) { try { c.send(m); } catch (e) {} }
   }
-  pendH.clear(); pendC.length = 0; pendS.length = 0; pendK.length = 0; pendR.length = 0; pendP.length = 0;
+  pendH.clear(); pendC.length = 0; pendS.length = 0; pendK.length = 0; pendR.length = 0; pendP.length = 0; pendU.length = 0;
 }
 function worldDamage(wp, r, dmg) {
   if (NET.mode === 'client') { netSendHost({ t: 'wdmg', p: [Math.round(wp.x * 100) / 100, Math.round(wp.y * 100) / 100, Math.round(wp.z * 100) / 100], r, d: dmg }); emit(wp, 3, 2, 3, 2); return; }
@@ -2025,8 +2111,190 @@ function applyWd(m) {
     for (const hid of (m.r || [])) breakRoof(allHouses[hid], !!m.q);
     for (const [hid, pi] of (m.p || [])) killProp(allHouses[hid], pi, m.q ? 2 : 1);
     for (const [hid, di] of (m.d || [])) setDoor(allHouses[hid], di, 1, true);
+    for (const [kd, id] of (m.u || [])) { if (kd === 'h') { if (allHouses[id]) restoreHouse(allHouses[id]); } else if (allSpans[id]) restoreSpan(allSpans[id]); }
   } finally { netApplying = false; }
 }
+/* ====================================================================
+   OPRAVÁŘSKÁ POSÁDKA: velké auto se dvěma NPC přijede k rozbitému mostu / silnici / budově, rozloží plachty
+   se zákazy, pod nimi v časosběru vše opraví a odjede. Simuluje hostitel (nebo hra offline), klienti dostanou zprávu 'u'.
+   ==================================================================== */
+function restoreHouse(h) {
+  if (!h.snap) return; const S = h.snap;
+  for (const k of ['mB', 'mG', 'mP', 'mN']) {
+    const m = h.isl[k], r = h.vr[k]; if (!m || !m.userData.orig || r[1] <= r[0]) continue;
+    const a = m.geometry.attributes.position; a.array.set(m.userData.orig.subarray(r[0] * 3, r[1] * 3), r[0] * 3); a.needsUpdate = true;
+  }
+  h.alive.set(S.alive); h.hp.set(S.hp); h.peeled.set(S.peeled); h.frOn.set(S.frOn); h.nAlive = S.nAlive; h.dead = []; h.sched.clear();
+  h.roofOn = true; h.roofHp = S.roofHp; h.signOn = true; h.intOff = false; h.collapsed = false; h.collapsing = false; h.rubP = 1;
+  h.props.forEach((p, i) => { p.live = true; p.hp = S.props[i]; });
+  h.dd.forEach((d, i) => { d.live = true; d.hp = S.dd[i]; d.A = d.T = d.perm ? 1 : 0; d.frameOn = true; if (d.o) d.o.hgt = S.ddo[i]; d.mesh.visible = !d.perm; resetDoorVis(d); poseDoor(d); movingDoors.delete(d); });
+  for (let i = fallQ.length - 1; i >= 0; i--) if (fallQ[i].h === h) fallQ.splice(i, 1);
+  for (let i = collapseQ.length - 1; i >= 0; i--) if (collapseQ[i].h === h) collapseQ.splice(i, 1);
+  if (!netApplying) pendU.push(['h', h.id]);
+}
+const _rr = (h, k, a, n) => { const m = h.isl[k]; if (!m || !m.userData.orig || n <= 0) return; const A = m.geometry.attributes.position; A.array.set(m.userData.orig.subarray(a * 3, (a + n) * 3), a * 3); A.needsUpdate = true; };
+function houseStages(h) { return h.floors * 4 + 1; }
+function stageSel(h, st) { const fl = st >> 2, sec = st & 3, qx = sec >> 1, qz = sec & 1; return (f, x, z) => f === fl && ((x < 0) === (qx === 0)) && ((z < 0) === (qz === 0)); }
+/** postupná oprava po místnostech: patro po patře, v každém patře čtyři sektory (místnosti); dry = jen zjistit, zda je sektor poškozen */
+function restoreHouseStage(h, st, dry) {
+  const S = h.snap; if (!S) return false; const nst = houseStages(h), last = st >= nst - 1;
+  if (!h.cxl) { h.cxl = new Float32Array(h.alive.length); h.czl = new Float32Array(h.alive.length); for (let i = 0; i < h.alive.length; i++) { _wl.set(h.cen3[i * 3], h.cen3[i * 3 + 1], h.cen3[i * 3 + 2]).applyMatrix4(h.inv); h.cxl[i] = _wl.x; h.czl[i] = _wl.z; } }
+  if (st === 0 && !dry) { h.collapsed = false; h.collapsing = false; h.rubP = 1; h.sched.clear();
+    for (let i = fallQ.length - 1; i >= 0; i--) if (fallQ[i].h === h) fallQ.splice(i, 1);
+    for (let i = collapseQ.length - 1; i >= 0; i--) if (collapseQ[i].h === h) collapseQ.splice(i, 1); }
+  const sel = last ? () => false : stageSel(h, st), NT = h.alive.length; let dirty = false;
+  for (let i = 0; i < NT; i++) {
+    if (h.alive[i] === S.alive[i] && h.hp[i] === S.hp[i] && h.peeled[i] === S.peeled[i] && h.frOn[i] === S.frOn[i]) continue;
+    const f = i < h.NW ? Math.min(h.floors - 1, ((i / h.M) | 0) / LF | 0) : Math.max(0, h.slabs[i - h.NW].k - 1);
+    if (!sel(f, h.cxl[i], h.czl[i])) continue;
+    if (dry) { if (h.alive[i] !== S.alive[i] || h.peeled[i] !== S.peeled[i]) return true; dirty = true; continue; }
+    _rr(h, 'mB', h.v0[i], h.vn[i]); _rr(h, 'mG', h.gv0[i], h.gvn[i]); _rr(h, 'mB', h.fv0[i], h.fvn[i]); _rr(h, 'mB', h.pv0[i], h.pvn[i]);
+    if (S.alive[i] && !h.alive[i]) h.nAlive++; h.alive[i] = S.alive[i]; h.hp[i] = S.hp[i]; h.peeled[i] = S.peeled[i]; h.frOn[i] = S.frOn[i];
+  }
+  h.props.forEach((p, i) => { if (p.live || last || !sel(p.fl, (p.bb[0] + p.bb[1]) / 2, (p.bb[4] + p.bb[5]) / 2)) return; if (dry) { dirty = true; return; } p.live = true; p.hp = S.props[i]; _rr(h, 'mP', p.r[0], p.r[1]); });
+  h.dd.forEach((d, i) => { if (last || !sel(Math.floor(d.l0 / LF), d.cx, d.zc)) return;
+    if (dry) { if (!d.live || d.nv < d.vn || !d.knob || d.fs.some(x => x) || !d.cov[0].visible || !d.frameOn) dirty = true; return; }
+    d.live = true; d.hp = S.dd[i]; d.A = d.T = d.perm ? 1 : 0; d.frameOn = true; _rr(h, 'mP', d.frameR[0], d.frameR[1]); if (d.o) d.o.hgt = S.ddo[i]; d.mesh.visible = !d.perm;
+    resetDoorVis(d); poseDoor(d); movingDoors.delete(d); });
+  if (dry) return dirty || (last && (!h.roofOn || h.intOff || h.collapsed || !h.signOn));
+  if (last) {
+    for (const r of h.roofR) _rr(h, 'mP', r[0], r[1]); for (const r of h.intR) _rr(h, 'mP', r[0], r[1]); if (h.sign) _rr(h, 'mN', h.sign[0], h.sign[1]);
+    h.roofOn = true; h.roofHp = S.roofHp; h.signOn = true; h.intOff = false;
+    h.dead = []; for (let i = 0; i < NT; i++) if (!h.alive[i] && S.alive[i]) h.dead.push(i);
+    if (!netApplying) pendU.push(['h', h.id]);
+  }
+  return true;
+}
+/** plachta jedné místnosti (sektoru patra) */
+function mkSectTarp(h, st) {
+  const fl = st >> 2, sec = st & 3, qx = sec >> 1, qz = sec & 1, Hf = h.lh * LF, y0 = h.PL + fl * Hf;
+  const xa = qx ? -0.05 : -h.w / 2 - 0.3, xb = qx ? h.w / 2 + 0.3 : 0.05, za = qz ? -0.05 : -h.d / 2 - 0.3, zb = qz ? h.d / 2 + 0.3 : 0.05;
+  const Lx = xb - xa, Lz = zb - za, cx = (xa + xb) / 2, cz = (za + zb) / 2, g = new THREE.Group();
+  g.add(boxM(Lx, 0.1, Lz, matTarp, 0, Hf, 0), boxM(Lx, Hf, 0.08, matTarp, 0, Hf / 2, -Lz / 2), boxM(0.08, Hf, Lz, matTarp, Lx / 2, Hf / 2, 0), boxM(0.08, Hf, Lz, matTarp, -Lx / 2, Hf / 2, 0));
+  if (fl === 0 && qz === 1) { const e0 = xa, e1 = h.ex - h.exw - 0.4, f0 = h.ex + h.exw + 0.4, f1 = xb;   // vstup zůstává volný
+    if (e1 > e0) g.add(boxM(e1 - e0, Hf, 0.08, matTarp, (e0 + e1) / 2 - cx, Hf / 2, Lz / 2)); if (f1 > f0) g.add(boxM(f1 - f0, Hf, 0.08, matTarp, (f0 + f1) / 2 - cx, Hf / 2, Lz / 2)); }
+  else g.add(boxM(Lx, Hf, 0.08, matTarp, 0, Hf / 2, Lz / 2));
+  g.add(boxM(Lx * 0.8, 0.1, 0.1, matTarpW, 0, Hf * 0.5, -Lz / 2 - 0.05));
+  g.matrixAutoUpdate = false; g.userData.base = new THREE.Matrix4().multiplyMatrices(h.base, new THREE.Matrix4().makeTranslation(cx, y0, cz)); g.matrix.copy(g.userData.base).multiply(new THREE.Matrix4().makeScale(1, 0.02, 1)); scene.add(g);
+  return g;
+}
+function restoreSpan(sp) {
+  if (sp.alive) return; sp.alive = true; sp.hp = 160; for (const m of sp.meshes) m.visible = true;
+  const a = sp.ed.dead; if (a) { const i = a.indexOf(sp); if (i >= 0) a.splice(i, 1); }
+  if (!netApplying) pendU.push(['s', sp.id]);
+}
+const houseDmg = h => h.dead.length + (h.roofOn ? 0 : 1) + h.dd.filter(d => !d.live).length + h.props.filter(p => !p.live).length + (h.collapsed ? 1000 : 0);
+const crewUnits = [], crews = [];
+const matBlade = new THREE.MeshLambertMaterial({ color: 0xcfd8e6 }), matShield = new THREE.MeshLambertMaterial({ color: 0x2f6fd0 });
+const matTarp = new THREE.MeshLambertMaterial({ color: 0xff8a1f, side: THREE.DoubleSide }), matTarpW = new THREE.MeshLambertMaterial({ color: 0xf4f1ea }),
+  matTruck = new THREE.MeshLambertMaterial({ color: 0xf2b705 }), matTruckD = new THREE.MeshLambertMaterial({ color: 0x23242c }), matSignR = new THREE.MeshBasicMaterial({ color: 0xd8212a }), matSignW = new THREE.MeshBasicMaterial({ color: 0xffffff });
+function boxM(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
+function mkTruck() {
+  const g = new THREE.Group();
+  g.add(boxM(5.4, 0.5, 2.5, matTruckD, 0, 0.55, 0)); g.add(boxM(1.7, 1.5, 2.4, matTruck, 2.3, 1.55, 0)); g.add(boxM(0.1, 0.7, 2.0, matTruckD, 3.17, 1.8, 0));
+  g.add(boxM(3.6, 2.0, 2.5, matTruck, -0.9, 1.8, 0)); g.add(boxM(3.62, 0.25, 2.52, matSignR, -0.9, 1.05, 0));
+  for (const [x, z] of [[2.2, 1.25], [2.2, -1.25], [-1.6, 1.25], [-1.6, -1.25], [-0.4, 1.25], [-0.4, -1.25]]) { const w = boxM(0.9, 0.9, 0.35, matTruckD, x, 0.45, z); g.add(w); }
+  g.add(boxM(0.6, 0.25, 0.9, new THREE.MeshBasicMaterial({ color: 0xffa000 }), 2.2, 2.45, 0));
+  return g;
+}
+function mkWorker(col) {
+  const g = new THREE.Group();
+  g.add(boxM(0.5, 0.75, 0.3, new THREE.MeshLambertMaterial({ color: col }), 0, 1.15, 0)); g.add(boxM(0.44, 0.7, 0.28, new THREE.MeshLambertMaterial({ color: 0x3a4a68 }), 0, 0.5, 0));
+  g.add(boxM(0.32, 0.32, 0.32, new THREE.MeshLambertMaterial({ color: 0xe8b890 }), 0, 1.7, 0)); g.add(boxM(0.38, 0.14, 0.38, new THREE.MeshLambertMaterial({ color: 0xffd23f }), 0, 1.92, 0));
+  return g;
+}
+function mkSign() {   // zákaz vjezdu/vstupu
+  const g = new THREE.Group(), disc = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 14), matSignR); disc.rotation.x = Math.PI / 2; disc.position.y = 2.1;
+  const bar = boxM(0.62, 0.14, 0.08, matSignW, 0, 2.1, 0.05); g.add(boxM(0.08, 2.1, 0.08, matTruckD, 0, 1.05, 0), disc, bar); return g;
+}
+function crewTarget(u) {
+  const o = {};
+  if (u.h) { const h = u.h; o.c = h.dir; o.ax = h.ax; o.len = h.w + 1.6; o.wid = h.d + 1.6; o.hgt = Math.min(H_OF(h) + h.PL, 9.5); o.park = h.p0.clone().addScaledVector(h.az, h.d / 2 + 9).normalize(); o.tan = h.ax; o.pos = h.p0; }
+  else { const sp = u.sp, nrm = sp.nrm || sp.ed.n; o.c = sp.c; o.ax = sp.t; o.len = sp.half * 2 + 1.5; o.wid = 9.2; o.hgt = 3.4; o.pos = sp.c.clone().multiplyScalar(G);
+    const mv = (sg) => sp.c.clone().multiplyScalar(Math.cos((sp.half + 8) / G)).addScaledVector(sp.t, sg * Math.sin((sp.half + 8) / G)).normalize();
+    o.park = mv(1); if (landSD(o.park) < 0.5) { const q = mv(-1); if (landSD(q) >= 0.5) o.park = q; } o.tan = sp.t; }
+  return o;
+}
+function crewPose(obj, dir, fwd, h) { flatten(fwd, dir); fwd.normalize(); obj.matrixAutoUpdate = false; obj.matrix.copy(basisMatrix(dir, fwd, dir.clone().multiplyScalar(G + h))); obj.matrixWorldNeedsUpdate = true; }
+function startCrew(u) {
+  const tg = crewTarget(u), c = { u, tg, ph: 'drive', t: 0, truck: mkTruck(), w: [mkWorker(0xff6a00), mkWorker(0xffd23f)], tarp: new THREE.Group(), signs: new THREE.Group(), done: false };
+  const tan = tg.tan.clone(); let sd = tg.park.clone().multiplyScalar(Math.cos(70 / G)).addScaledVector(tan, Math.sin(70 / G)).normalize();
+  if (landSD(sd) < 0.5) { sd = tg.park.clone().multiplyScalar(Math.cos(70 / G)).addScaledVector(tan, -Math.sin(70 / G)).normalize(); if (landSD(sd) < 0.5) sd = tg.park.clone().multiplyScalar(Math.cos(30 / G)).addScaledVector(new V3().crossVectors(tg.park, tan), Math.sin(30 / G)).normalize(); }
+  c.dir = sd.clone(); c.fwd = tg.park.clone().sub(sd); flatten(c.fwd, c.dir); if (c.fwd.lengthSq() < 1e-9) c.fwd.copy(tan); c.fwd.normalize();
+  // plachty: čtyři stěny + střecha (výška = výška patra, domy výš), cedule zákazu na rozích
+  const L = tg.len, W = tg.wid, Hh = tg.hgt;
+  if (!u.h) c.tarp.add(boxM(L, Hh, 0.08, matTarp, 0, Hh / 2, W / 2));
+  if (!u.h) c.tarp.add(boxM(L, Hh, 0.08, matTarp, 0, Hh / 2, -W / 2), boxM(0.08, Hh, W, matTarp, L / 2, Hh / 2, 0), boxM(0.08, Hh, W, matTarp, -L / 2, Hh / 2, 0), boxM(L, 0.1, W, matTarp, 0, Hh, 0), boxM(L * 0.9, 0.12, 0.3, matTarpW, 0, Hh * 0.5, -W / 2 - 0.06));
+  const fr = tg.ax.clone(); c.tarpBase = basisMatrix(tg.c, fr, tg.pos.clone().multiplyScalar(1)); c.tarp.matrixAutoUpdate = false; c.tarp.visible = false;
+  for (const [x, z, ry] of [[L / 2 + 0.6, W / 2 + 0.6, 0], [-L / 2 - 0.6, W / 2 + 0.6, 0], [L / 2 + 0.6, -W / 2 - 0.6, Math.PI], [-L / 2 - 0.6, -W / 2 - 0.6, Math.PI]]) { const sg = mkSign(); sg.position.set(x, 0, z); sg.rotation.y = ry; c.signs.add(sg); }
+  c.signs.matrixAutoUpdate = false; c.signs.matrix.copy(c.tarpBase); c.signs.visible = false;
+  c.w.forEach(w => w.visible = false);
+  scene.add(c.truck, c.tarp, c.signs); c.w.forEach(w => scene.add(w)); crews.push(c); u.crew = c; crewPose(c.truck, c.dir, c.fwd, 0.05);
+}
+const _cm = new THREE.Matrix4(), _cs = new THREE.Matrix4();
+function updateCrews(dt) {
+  if (NET.mode !== 'client') {
+    crewT -= dt;
+    if (crewT <= 0) {
+      crewT = 2;
+      const now = state.t;
+      for (const u of crewUnits) {
+        const dm = u.h ? houseDmg(u.h) : (u.sp.alive ? 0 : 1);
+        if (dm !== u.sig) { u.sig = dm; u.chg = now; }
+        if (!dm || u.crew || u.h && u.h.collapsing) continue;
+        const posd = (u.h ? u.h.p0 : u.sp.cen).distanceTo(P.pos);
+        if (u.h && P.inH === u.h) u.h.lastIn = now;
+        const away = !u.h || now - (u.h.lastIn || -999) > 120;   // do budovy, kde je hráč (nebo byl před chvílí), posádka nejede
+        if (now - u.chg > 24 && away && posd < 420 && crews.length < 2) startCrew(u);
+        else if (now - u.chg > 150 && posd > 700) { if (u.h) restoreHouse(u.h); else restoreSpan(u.sp); flushWorld(); u.sig = 0; }   // daleko od hráče: opraveno potichu
+      }
+    }
+  }
+  for (let i = crews.length - 1; i >= 0; i--) {
+    const c = crews[i], tg = c.tg; c.t += dt;
+    if (c.ph === 'drive') {
+      const tgt = tg.park, ft = tgt.clone().sub(c.dir); flatten(ft, c.dir); const dist = Math.acos(clamp(c.dir.dot(tgt), -1, 1)) * G;
+      if (dist < 1.2) { c.ph = 'setup'; c.t = 0; c.tarp.visible = c.signs.visible = true; c.w.forEach((w, k) => { w.visible = true; }); }
+      else { ft.normalize(); c.fwd.lerp(ft, Math.min(1, dt * 3)).normalize(); const st = Math.min(dist, 13 * dt) / G; c.dir.addScaledVector(c.fwd, st).normalize(); crewPose(c.truck, c.dir, c.fwd, 0.05); }
+    }
+    if (c.ph !== 'drive') {
+      crewPose(c.truck, c.dir, c.fwd, 0.05);
+      const k = c.ph === 'setup' ? clamp(c.t / 2.2, 0.02, 1) : c.ph === 'leave' ? clamp(1 - c.t / 1.4, 0.02, 1) : 1;
+      _cs.makeScale(1, k, 1); c.tarp.matrix.copy(c.tarpBase).multiply(_cs); c.tarp.matrixWorldNeedsUpdate = true;
+      c.w.forEach((w, q) => {   // pracovníci pobíhají u plachty (časosběr)
+        const a = c.t * 7 + q * 3, lat = tg.wid / 2 + 1.8, along = Math.sin(c.t * 1.3 + q * 2) * tg.len * 0.3;
+        if (c.ph === 'repair' || c.ph === 'setup') { _wp.copy(tg.pos).addScaledVector(tg.ax, along).addScaledVector(new V3().crossVectors(tg.ax, tg.c), (q ? -1 : 1) * lat); _wp.setLength(G + 0.05 + Math.abs(Math.sin(a)) * 0.18); const dd = _wp.clone().normalize(); const fw = new V3().crossVectors(new V3().crossVectors(tg.ax, tg.c), dd).multiplyScalar(q ? 1 : -1); crewPose(w, dd, fw, Math.abs(Math.sin(a)) * 0.18); }
+        else if (c.ph === 'leave') { w.visible = c.t < 0.7; }
+      });
+    }
+    if (c.ph === 'setup' && c.t > 2.4) { c.ph = 'repair'; c.t = 0; c.fixed = false; c.sect = [];
+      if (c.u.h) { const h = c.u.h; c.plan = []; for (let q = 0; q < houseStages(h); q++) if (restoreHouseStage(h, q, true)) c.plan.push(q); const lastSt = houseStages(h) - 1; c.plan = c.plan.filter(q => q !== lastSt);
+        for (let q = c.plan.length - 1; q > 0; q--) { const r = (Math.random() * (q + 1)) | 0, tmp = c.plan[q]; c.plan[q] = c.plan[r]; c.plan[r] = tmp; }   // náhodné pořadí, místnosti se opravují souběžně
+        c.t0 = []; c.tr = []; c.te = []; let mx = 0;
+        c.plan.forEach((q, k) => { const t0 = k * 1.9 + Math.random() * 1.6, tr = t0 + 2.4 + Math.random() * 2.4, te = tr + 1.6 + Math.random() * 0.8; c.t0.push(t0); c.tr.push(tr); c.te.push(te); mx = Math.max(mx, te); });
+        c.plan.push(lastSt); c.t0.push(mx + 0.2); c.tr.push(mx + 1.2); c.te.push(mx + 1.8); c.dur = mx + 2.4; } else c.dur = 5; }
+    else if (c.ph === 'repair') {
+      if (c.t * 4 % 1 < dt * 4) { _wp.copy(tg.pos).addScaledVector(tg.ax, rand(-tg.len / 2, tg.len / 2)).setLength(G + rand(0.5, Math.min(3, tg.hgt))); emit(_wp, 3, 2, 2.5, 2); }
+      if (c.u.h) { const h = c.u.h;   // každá poškozená místnost dostane vlastní plachtu: rozloží se, oprava, sbalí se
+        c.plan.forEach((st, k) => {
+          const lt = c.t - c.t0[k]; if (lt < 0) return; let e = c.sect[k];
+          if (!e) { e = c.sect[k] = { g: (st >= houseStages(h) - 1) ? null : mkSectTarp(h, st), done: false }; }
+          const rl = c.tr[k] - c.t0[k], el = c.te[k] - c.t0[k];
+          if (e.g) { const sc = lt < 0.7 ? clamp(lt / 0.7, 0.02, 1) : (lt > el - 0.5 ? clamp((el - lt) / 0.5, 0.02, 1) : 1); _cs.makeScale(1, sc, 1); e.g.matrix.copy(e.g.userData.base).multiply(_cs); e.g.matrixWorldNeedsUpdate = true; if (lt > el && e.g.parent) { scene.remove(e.g); e.g.parent = null; }
+            if (!e.done && ((lt * 5) % 1) < dt * 5) { _wp.copy(tg.pos).addScaledVector(tg.ax, rand(-tg.len / 2, tg.len / 2)).setLength(G + h.PL + ((st >> 2) + 0.5) * 3.1); emit(_wp, 2, 2, 2, 2); } }   // práce pod plachtou
+          if (!e.done && lt > rl) { e.done = true; restoreHouseStage(h, st); if (st >= houseStages(h) - 1) flushWorld(); const fl = Math.min(h.floors - 1, st >> 2); _wp.copy(tg.pos).addScaledVector(tg.ax, ((st & 2) ? 1 : -1) * tg.len * 0.25).setLength(G + h.PL + (fl + 0.5) * 3.1); emit(_wp, 12, 2, 3, 3); }
+        }); }
+      else if (!c.fixed && c.t > c.dur * 0.6) { c.fixed = true; restoreSpan(c.u.sp); flushWorld(); emit(tg.pos.clone().setLength(G + 1.5), 30, 2, 4, 3); }
+      if (c.t > c.dur) { c.ph = 'leave'; c.t = 0; c.u.sig = 0; c.u.chg = state.t; c.tp = c.tg.tan.clone(); }
+    } else if (c.ph === 'leave') {
+      if (c.t > 1.4) { if (c.sect) for (const e of c.sect) if (e.g && e.g.parent) scene.remove(e.g); c.tarp.visible = c.signs.visible = false; c.w.forEach(w => w.visible = false); c.ph = 'away'; c.t = 0; c.u.crew = null; }
+    } else if (c.ph === 'away') {
+      c.dir.addScaledVector(c.fwd, 13 * dt / G).normalize(); crewPose(c.truck, c.dir, c.fwd, 0.05);
+      if (c.t > 4.5) { scene.remove(c.truck, c.tarp, c.signs); c.w.forEach(w => scene.remove(w)); crews.splice(i, 1); }
+    }
+  }
+}
+let crewT = 4;
 function worldStateMsg() {
   return { t: 'wd', q: 1, h: allHouses.filter(h => h.dead.length).map(h => [h.id, h.dead]), s: allSpans.filter(s => !s.alive).map(s => s.id), k: allHouses.flatMap(h => h.dd.map((d, di) => d.live ? null : [h.id, di]).filter(Boolean)), d: allHouses.flatMap(h => h.dd.map((d, di) => d.live && d.T ? [h.id, di] : null).filter(Boolean)), r: allHouses.filter(h => !h.roofOn).map(h => h.id), p: allHouses.flatMap(h => h.props.filter(p => !p.live).map(p => [h.id, p.idx])) };
 }
@@ -2052,12 +2320,13 @@ function buildIslandProps(isl) {
     isl.houses.push({ dir: dir.clone(), rad });
     const tower = kind === 'tower', villa = kind === 'villa';
     const base = basisMatrix(dir, ax, pos), L = floors * LF, PL = 0.45, H = floors * 3.1 + 0.4;
+    const vs0 = [bB.P.length / 3, bG.P.length / 3, bP.P.length / 3, bN.P.length / 3];
     const hs = { id: allHouses.length, isl, kind, base, dir: dir.clone(), ax: ax.clone(), az: new V3().crossVectors(ax, dir), p0: pos.clone(), w, d, floors, L, PL, lh: H / L, roofR: [] };
     initHouse(hs); allHouses.push(hs);
     // základ zapuštěný do planety
     const fnd = new THREE.BoxGeometry(w + 0.2, PL + SINK, d + 0.2); fnd.translate(0, (PL - SINK) / 2, 0); bP.add(fnd, base, 0xa49aad, true);
     for (let i = 0; i < 4; i++) { const top = PL - 0.18 * (i + 1), sg = new THREE.BoxGeometry(hs.exw * 2, top + SINK, 0.46); sg.translate(hs.ex, (top - SINK) / 2, d / 2 + 0.33 + 0.45 * i); bP.add(sg, base, 0xa49aad, true); }
-    const hcol = tower ? pick([0x4a5d78, 0x3f5a6b, 0x56627a]) : pick(HCOL);
+    const hcol = tower ? pick([0x4a5d78, 0x3f5a6b, 0x56627a]) : pick(HCOL); hs.pcol = hcol;
     buildShell(hs, bB, bG, hcol);
     // střecha
     let rs = bP.P.length / 3;
@@ -2083,6 +2352,8 @@ function buildIslandProps(isl) {
       const sg = new THREE.BoxGeometry(2.4, 0.35, 0.12);
       rs = bN.P.length / 3; sg.translate(hs.dd[0].cx, PL + (DL + 0.5) * hs.lh, d / 2 + 0.07); bN.add(sg, base, pick(NEON), true); hs.sign = [rs, bN.P.length / 3 - rs];
     }
+    hs.vr = { mB: [vs0[0], bB.P.length / 3], mG: [vs0[1], bG.P.length / 3], mP: [vs0[2], bP.P.length / 3], mN: [vs0[3], bN.P.length / 3] };
+    hs.snap = { alive: hs.alive.slice(), hp: hs.hp.slice(), peeled: hs.peeled.slice(), frOn: hs.frOn.slice(), nAlive: hs.nAlive, roofHp: hs.roofHp, props: hs.props.map(p => p.hp), dd: hs.dd.map(d => d.hp), ddo: hs.dd.map(d => d.o ? d.o.hgt : 0) };
     return hs;
   };
   /** najde volné místo pro dům w×d (dveře míří k náměstí); vrací true a naplní dir/ax/_az/pos */
@@ -2190,6 +2461,65 @@ function buildWorld() {
   buildRoads(); buildLinks();
   allIsl.forEach(buildIslandProps);
   curIsl = null; buildSeaStacks();
+  buildProxies(); buildChunkGrid();
+  for (const h of allHouses) crewUnits.push({ h, sig: 0, chg: 0 }); for (const sp of allSpans) crewUnits.push({ sp, sig: 0, chg: 0 });
+}
+
+/* ====================================================================
+   7a) VOXELOVÁ MŘÍŽKA (chunky) + LOD proxy
+   Vesmír je rozdělen na krychle CHK×CHK×CHK m. Každý objekt (ostrov, silnice, spojnice, dům) je zapsán do krychlí,
+   které zasahuje jeho obalová koule; hráč a dynamické objekty se dotazují jen na okolní krychle.
+   Vzdálené objekty se kreslí jako levné sloučené proxy (domy = kvádry, silnice = pásy), detail se zapíná až zblízka.
+   ==================================================================== */
+const CHK = 256, chunkGrid = new Map();
+const chunkKey = (x, y, z) => (Math.floor(x / CHK) + 64) * 16384 + (Math.floor(y / CHK) + 64) * 128 + (Math.floor(z / CHK) + 64);
+function chunkAdd(obj, c, r) {
+  obj.chunks = [];
+  for (let x = Math.floor((c.x - r) / CHK); x <= Math.floor((c.x + r) / CHK); x++) for (let y = Math.floor((c.y - r) / CHK); y <= Math.floor((c.y + r) / CHK); y++) for (let z = Math.floor((c.z - r) / CHK); z <= Math.floor((c.z + r) / CHK); z++) {
+    const k = (x + 64) * 16384 + (y + 64) * 128 + (z + 64); let a = chunkGrid.get(k); if (!a) chunkGrid.set(k, a = []); a.push(obj); obj.chunks.push(k);
+  }
+}
+function chunkQuery(p, r, out) {
+  out.clear();
+  for (let x = Math.floor((p.x - r) / CHK); x <= Math.floor((p.x + r) / CHK); x++) for (let y = Math.floor((p.y - r) / CHK); y <= Math.floor((p.y + r) / CHK); y++) for (let z = Math.floor((p.z - r) / CHK); z <= Math.floor((p.z + r) / CHK); z++) {
+    const a = chunkGrid.get((x + 64) * 16384 + (y + 64) * 128 + (z + 64)); if (a) for (const o of a) out.add(o);
+  }
+  return out;
+}
+function buildChunkGrid() {
+  const c = new V3();
+  for (const isl of allIsl) chunkAdd(isl, c.copy(isl.c).multiplyScalar(G), isl.rbMax * G + 8);
+  for (const lk of links) chunkAdd(lk, c.copy(lk.cc).multiplyScalar(G), lk.rad * G + 8);
+  for (const ed of edges) { const m = new V3().addVectors(cities[ed.a].c, cities[ed.b].c).normalize().multiplyScalar(G); chunkAdd(ed, m, ed.len / 2 + 8); }
+  for (const h of allHouses) chunkAdd(h, h.p0, Math.hypot(h.w, h.d) / 2 + H_OF(h) + 4);
+}
+function buildProxies() {
+  const cE = new THREE.Color(0x9a6b45), cR = new THREE.Color(0x3a3550);
+  for (const isl of allIsl) {   // ostrov: plochý terč + kvádry domů
+    const T = new Tri(), B = new Batch(), N = 24, c0 = isl.c.clone().multiplyScalar(G + 0.03);
+    const pt = k => islPoint(isl, Math.max(2, islRb(isl, k / N * TAU) * G * 0.96), k / N * TAU, new V3()).multiplyScalar(G + 0.03);
+    for (let k = 0; k < N; k++) T.tri(c0, pt(k), pt(k + 1), cE);
+    for (const h of allHouses) if (h.isl === isl) { const H = H_OF(h) + h.PL, g = new THREE.BoxGeometry(h.w, H, h.d); g.translate(0, H / 2, 0); B.add(g, h.base, h.pcol || 0xd9a47a, true); }
+    isl.proxy = new THREE.Group(); isl.proxy.add(new THREE.Mesh(T.geo(), matVC2)); if (B.P.length) isl.proxy.add(new THREE.Mesh(B.geo(), matVC));
+    isl.proxy.visible = false; scene.add(isl.proxy);
+  }
+  const strip = (pts, step) => {   // pás silnice z řady směrů
+    const T = new Tri(), n = pts.length;
+    for (let i = 0; i + step < n + step - 1; i += step) {
+      const a = pts[i], b = pts[Math.min(n - 1, i + step)]; if (a === b) break;
+      const t = b.clone().sub(a); flatten(t, a); t.normalize(); const nn = new V3().crossVectors(a, t).normalize();
+      const t2 = t.clone(); const nb = new V3().crossVectors(b, t2).normalize();
+      const q = (p, nv, lm) => p.clone().multiplyScalar(Math.cos(lm / G)).addScaledVector(nv, Math.sin(lm / G)).normalize().multiplyScalar(G + 0.05);
+      T.quad(q(a, nn, -3.2), q(a, nn, 3.2), q(b, nb, 3.2), q(b, nb, -3.2), cR);
+    }
+    return new THREE.Mesh(T.geo(), matVC2);
+  };
+  for (const ed of edges) {
+    const pts = [], s0 = PLAZA, s1 = ed.len - PLAZA, S = Math.max(2, Math.round((s1 - s0) / 14));
+    for (let k = 0; k <= S; k++) pts.push(edgeDir(ed, (s0 + (s1 - s0) * k / S) / G, 0, new V3()));
+    ed.proxy = strip(pts, 1); ed.proxy.visible = false; scene.add(ed.proxy);
+  }
+  for (const lk of links) { lk.proxy = strip(lk.pts.filter((p, i) => i % 3 === 0 || i === lk.pts.length - 1), 1); lk.proxy.visible = false; scene.add(lk.proxy); }
 }
 
 /* ====================================================================
@@ -2197,21 +2527,24 @@ function buildWorld() {
    Do vykreslování a kolizí se zapojují jen ostrovy v dosahu hráče; ostatní jsou vypnuté.
    ==================================================================== */
 const STREAM_ON = 0.5, STREAM_OFF = 0.575;     // úhlová vzdálenost od okraje ostrova (rad, 1 rad ≈ 220 m)
+const _cand = new Set();
 let strT = 0, streamInfo = { islands: 0, edges: 0 };
 function updateStreaming(dt, force) {
   strT -= dt; if (strT > 0 && !force) return; strT = 0.25;
   let changed = false, na = 0;
   const fast = !!(P.jet || P.fall), far = fast && P.pos.length() > G + 70;      // z výšky / z vesmíru je vidět celá planeta
-  const sOn = fast ? 1.6 : STREAM_ON, sOff = fast ? 1.8 : STREAM_OFF;           // letadlo/pád: načítat s velkým předstihem
+  const mb = lowPerf || isTouch ? 0.75 : 1, sOn = (fast ? (mb < 1 ? 1.0 : 1.6) : STREAM_ON * mb), sOff = (fast ? (mb < 1 ? 1.2 : 1.8) : STREAM_OFF * mb);           // letadlo/pád: načítat s velkým předstihem
+  const cand = chunkGrid.size && !fast ? chunkQuery(P.pos, sOff * G + 40, _cand) : null;   // jen objekty z okolních krychlí
   for (const isl of allIsl) {
     const gap = Math.acos(clamp(P.dir.dot(isl.c), -1, 1)) - isl.rbMax;
-    const on = !P.cen && (far || (isl.active ? gap < sOff : gap < sOn));
+    const on = !P.cen && (far || ((!cand || cand.has(isl)) && (isl.active ? gap < sOff : gap < sOn)));
     if (on !== isl.active) { isl.active = on; isl.group.visible = on; changed = true; }
+    if (isl.proxy) isl.proxy.visible = !on;
     if (on) na++;
   }
   let ne = 0;
-  for (const lk of links) { const gap = Math.acos(clamp(P.dir.dot(lk.cc), -1, 1)) - lk.rad, v = !P.cen && (far || gap < (lk.group.visible ? sOff : sOn)); if (lk.group.visible !== v) lk.group.visible = v; }
-  for (const ed of edges) { const v = !!(cities[ed.a].active || cities[ed.b].active); if (ed.group.visible !== v) ed.group.visible = v; if (v) ne++; }
+  for (const lk of links) { const gap = Math.acos(clamp(P.dir.dot(lk.cc), -1, 1)) - lk.rad, v = !P.cen && (far || ((!cand || cand.has(lk)) && gap < (lk.group.visible ? sOff : sOn))); if (lk.group.visible !== v) lk.group.visible = v; if (lk.proxy) lk.proxy.visible = !v; }
+  for (const ed of edges) { const v = !!(cities[ed.a].active || cities[ed.b].active); if (ed.group.visible !== v) ed.group.visible = v; if (ed.proxy) ed.proxy.visible = !v; if (v) ne++; }
   streamInfo.islands = na; streamInfo.edges = ne;
   if (changed) {
     obstacles.length = 0; boxes.length = 0;
@@ -2303,12 +2636,14 @@ function makePedMesh(o) {
   if (o.scale) root.scale.setScalar(o.scale);
   const lm = legMat(o.pants), legL = new THREE.Mesh(legGeo, lm), legR = new THREE.Mesh(legGeo, lm);
   legL.position.set(0.14, 0.78, 0); legR.position.set(-0.14, 0.78, 0); root.add(legL, legR);
-  let flash = null;
+  let flash = null, gunM = null, swordM = null, shieldM = null;
   if (o.gun) {
-    const gun = new THREE.Mesh(gunGeo, matDark); gun.position.set(-0.3, 1.2, 0.5); root.add(gun);
+    const gun = gunM = new THREE.Mesh(gunGeo, matDark); gun.position.set(-0.3, 1.2, 0.5); root.add(gun);
+    swordM = new THREE.Group(); swordM.add(boxM(0.06, 0.95, 0.02, matBlade, 0, 0.55, 0), boxM(0.3, 0.06, 0.06, matTruck, 0, 0.05, 0), boxM(0.06, 0.22, 0.06, matDoorF, 0, -0.08, 0)); swordM.position.set(-0.3, 1.1, 0.45); swordM.rotation.x = 1.2; swordM.visible = false; root.add(swordM);
+    shieldM = new THREE.Group(); shieldM.add(boxM(0.5, 0.7, 0.06, matShield, 0, 0, 0), boxM(0.18, 0.18, 0.08, matBlade, 0, 0, 0.02)); shieldM.position.set(0.42, 1.15, 0.3); shieldM.visible = false; root.add(shieldM);
     flash = new THREE.Mesh(flashGeo, matFlash); flash.position.set(-0.3, 1.22, 0.82); flash.visible = false; root.add(flash);
   }
-  return { group: g, root, legL, legR, flash };
+  return { group: g, root, legL, legR, flash, gun: gunM, sword: swordM, shield: shieldM };
 }
 const SKINS = [0xf0b48a, 0xd9985f, 0x9b6a45, 0xf6caa4, 0x6e4a30];
 const SHIRTS = [0xff6fa8, 0x4fd6e8, 0xffd23f, 0xa66bff, 0x57e39b, 0xff8a3d, 0xffffff, 0xe85050];
@@ -3267,12 +3602,14 @@ for (let i = 0; i < 64; i++) {
   bullets.push({ m, on: false, pos: new V3(), prev: new V3(), vel: new V3(), life: 0, owner: 'p', dmg: 0 });
 }
 const _zAxis = new V3(0, 0, 1);
-function fireBullet(origin, dir, owner, dmg, spd) {
+function fireBullet(origin, dir, owner, dmg, spd, base, life) {
   const b = bullets.find(x => !x.on); if (!b) return;
-  b.on = true; b.owner = owner; b.dmg = dmg; b.life = 1.1; b.pos.copy(origin); b.prev.copy(origin);
-  b.vel.copy(dir).multiplyScalar(spd || 150); b.m.material = (owner === 'p' || owner === 'r') ? matBulP : matBulC;
-  b.m.quaternion.setFromUnitVectors(_zAxis, dir); b.m.position.copy(origin); b.m.visible = true;
+  b.on = true; b.owner = owner; b.dmg = dmg; b.life = life || 1.1; b.pos.copy(origin); b.prev.copy(origin);
+  b.vel.copy(dir).multiplyScalar(spd || 150); if (base) b.vel.add(base);   // base = rychlost střelce (stíhačka): střely drží s ní formaci
+  b.m.material = (owner === 'p' || owner === 'r') ? matBulP : matBulC;
+  b.m.quaternion.setFromUnitVectors(_zAxis, base ? _jd2.copy(b.vel).normalize() : dir); b.m.position.copy(origin); b.m.visible = true;
 }
+const _jd2 = new V3();
 function segDist2(a, b, p) {
   _t2.subVectors(b, a); const l2 = _t2.lengthSq(); let k = l2 > 0 ? _t2.dot(_d.subVectors(p, a)) / l2 : 0;
   k = clamp(k, 0, 1); _t3.copy(a).addScaledVector(_t2, k); return _t3.distanceToSquared(p);
@@ -3476,15 +3813,40 @@ function muzzlePos(out) {
   return out.copy(P.pos).addScaledVector(P.dir, 1.25).addScaledVector(P.fwd, 0.7).addScaledVector(_left, -0.3);
 }
 const _mz = new V3(), _aim = new V3();
+function toggleWeapon() {
+  P.wpn = P.wpn === 'melee' ? 'gun' : 'melee'; P.swingT = 0; ctl.aimToggle = false;
+  toast(P.wpn === 'melee' ? (lang === 'cs' ? 'Meč a štít (LMB seknutí, PMB štít, Q zpět)' : 'Sword & shield (LMB slash, RMB shield, Q back)') : (lang === 'cs' ? 'Pistole' : 'Pistol'), 1400);
+}
+function meleeSwing() {
+  P.fireCd = 0.5; P.swingT = 0.32; P.lastSwing = state.t; SFX.crash(0.12);
+  _aim.copy(camDir); let hit = false;
+  for (const p of peds) {
+    if (p.dead || p.d2 > 3.4 * 3.4) continue;
+    _c1.copy(p.pos).addScaledVector(p.dir, 0.95); _d.subVectors(_c1, camPos);
+    const dist = _d.length(); if (dist > 3.2 || _d.dot(_aim) / Math.max(dist, 0.01) < 0.35) continue;
+    damagePed(p, 40, true, _c1); hit = true;
+  }
+  _wp.copy(camPos).addScaledVector(_aim, 1.5); worldDamage(_wp, 0.45, 14);   // sek do dveří, nábytku, zdí
+  if (hit) addHeat(3, false, 'shotcop', null, 0.5);
+}
 function playerShoot() {
   P.fireCd = 0.12; P.lastFire = state.t;
   P.fwd.copy(camFwd); flatten(P.fwd, P.dir).normalize();
   muzzlePos(_mz);
+  const fpv = P.aimFP || (P.inRoom && !P.swim && !P.cen);
+  if (fpv) _mz.copy(camPos).addScaledVector(camDir, 0.15);      // v první osobě střela vychází z oka => nezasekne se o zeď ani nepřeletí blízkého policistu
   _aim.copy(camPos).addScaledVector(camDir, 55).sub(_mz).normalize();
   if (_aim.dot(camDir) < 0.2) _aim.copy(camDir);
   const spr = P.aimFP ? 0.002 : 0.008;
   _aim.x += rand(-spr, spr); _aim.y += rand(-spr, spr); _aim.z += rand(-spr, spr); _aim.normalize();
-  fireBullet(_mz, _aim, 'p', 20); netShot(_mz, _aim);
+  let closeHit = false;   // blízký cíl (i těsně za ústím hlavně): okamžitý zásah
+  for (const p of peds) {
+    if (p.dead || p.d2 > 25) continue;
+    _c1.copy(p.pos).addScaledVector(p.dir, 0.95); _d.subVectors(_c1, fpv ? camPos : _mz);
+    const tt = _d.dot(_aim); if (tt < (fpv ? 0 : -1.2) || tt > 2.6) continue;
+    if (_d.addScaledVector(_aim, -tt).lengthSq() < 0.55 * 0.55) { damagePed(p, 20, true, _c1); closeHit = true; break; }
+  }
+  if (!closeHit) fireBullet(_mz, _aim, 'p', 20); netShot(_mz, _aim);
   P.pm.flash.visible = true; P.flashT = 0.06;
   SFX.shot(1);
   // zločin: střelba před svědky + paniku chodců
@@ -3553,8 +3915,11 @@ function updatePlayer(dt) {
   // --- chůze po povrchu ---
   const sprint = K.ShiftLeft || K.ShiftRight || Math.hypot(ctl.stick.x, ctl.stick.y) > 0.92;
   P.fireCd -= dt;
-  const aimHold = !!(ctl.rmb || ctl.aimToggle);
-  P.aimFP = aimHold;
+  const melee = P.wpn === 'melee';
+  const aimHold = !melee && !!(ctl.rmb || ctl.aimToggle);
+  P.shield = melee && !!(ctl.rmb || ctl.aimToggle); P.aimFP = aimHold;
+  if (P.swingT > 0) P.swingT -= dt;
+  if (P.pm.gun) { P.pm.gun.visible = !melee; P.pm.sword.visible = melee; P.pm.shield.visible = melee; P.pm.sword.rotation.x = P.swingT > 0 ? 1.2 - Math.sin((1 - P.swingT / 0.32) * Math.PI) * 1.6 : 1.2; }
   const aiming = ctl.fire || aimHold;
   let moving = false;
   const gh = (P.cen || P.swim) ? 0 : supportH(P);
@@ -3597,8 +3962,8 @@ function updatePlayer(dt) {
     if (P.swim) { if (LS_I > 0.15 && P.h >= SWIM_TOP - 0.3) { P.swim = false; P.vh = 0; } }       // LS_I = jen ostrov (most se nepočítá)
     else if (sd < 0.1 && P.h <= 0.05) { P.swim = true; P.vh = 0; }       // vstup do vody
   }
-  if (ctl.fire && P.fireCd <= 0) playerShoot();
-  P.mesh.visible = !aimHold;
+  if (ctl.fire && P.fireCd <= 0) { if (melee) meleeSwing(); else playerShoot(); }
+  P.mesh.visible = !(aimHold || (P.inRoom && !P.swim && !P.cen));
   if (P.flashT > 0) { P.flashT -= dt; if (P.flashT <= 0) P.pm.flash.visible = false; }
   // animace
   P.phase += P.speedNow * dt * 1.7; const sw = Math.sin(P.phase) * 0.8 * Math.min(1, P.speedNow / 5);
@@ -4010,7 +4375,7 @@ function updateBullets(dt) {
         if (segDist2(b.prev, b.pos, _c1) < 1.7 * 1.7) { P.vehicle.health -= b.dmg * 0.5; hurt(b.dmg * 0.45); emit(_c1, 3, 1, 3, 2); dead = true; if (P.vehicle.health <= 0) wreckCar(P.vehicle, false); }
       } else {
         _c1.copy(P.pos).addScaledVector(P.dir, 0.95);
-        if (segDist2(b.prev, b.pos, _c1) < 0.7 * 0.7) { hurt(b.dmg); emit(_c1, 4, 0, 3, 2); dead = true; }
+        if (segDist2(b.prev, b.pos, _c1) < 0.7 * 0.7) { if (P.shield && b.vel.dot(camDir) < -0.2 * b.vel.length()) { emit(_c1, 5, 1, 3, 2); SFX.crash(0.1); } else { hurt(b.dmg); emit(_c1, 4, 0, 3, 2); } dead = true; }
       }
     }
     if (dead) { b.on = false; b.m.visible = false; }
@@ -4113,6 +4478,7 @@ function updateWanted(dt) {
    17) KAMERA
    ==================================================================== */
 function updateCamera(rawDt, menu) {
+  vm.visible = vmSword.visible = vmShield.visible = false;
   if (P.jet && !menu) { jetCamera(rawDt); return; }
   const F = P.vehicle || P, up = F.dir;
   flatten(camFwd, up); if (camFwd.lengthSq() < 1e-6) camFwd.copy(F.fwd); camFwd.normalize();
@@ -4121,19 +4487,32 @@ function updateCamera(rawDt, menu) {
     const err = signedAngle(camFwd, P.vehicle.fwd, up);
     rotAbout(camFwd, up, err * Math.min(1, rawDt * (Math.abs(P.vehicle.speed) > 3 ? 2.4 : 0.6)));
   }
-  const fp = !!P.aimFP && !menu && !P.vehicle && !P.fall;
-  document.body.classList.toggle('aimfp', fp);
+  const room = !!P.inRoom && !P.swim && !P.cen && !menu && !P.vehicle && !P.fall;     // uvnitř budovy: stejná kamera jako při míření
+  const fp = (!!P.aimFP || room) && !menu && !P.vehicle && !P.fall;
+  document.body.classList.toggle('aimfp', !!P.aimFP && fp);
+  { const nr = room ? 0.05 : 0.15; if (camera.near !== nr) { camera.near = nr; camera.updateProjectionMatrix(); } }
   if (fp) {                                   // první osoba (bodycam)
     _ct.copy(F.pos).addScaledVector(up, 1.62).addScaledVector(camFwd, 0.28);
+    if (blockedPoint(_ct)) _ct.copy(F.pos).addScaledVector(up, 1.62);
     camPos.copy(_ct); camera.position.copy(camPos); camera.up.copy(up);
     document.body.classList.toggle('uw', !P.cen && camPos.length() < WATER_R - 0.05);
     _p2.copy(camFwd).multiplyScalar(Math.cos(camPitch)).addScaledVector(up, -Math.sin(camPitch)).multiplyScalar(14).add(_ct);
     camera.lookAt(_p2); camera.updateMatrixWorld(); camera.getWorldDirection(camDir);
-    if (Math.abs(camera.fov - 54) > 0.05) { camera.fov = lerp(camera.fov, 54, Math.min(1, rawDt * 9)); camera.updateProjectionMatrix(); }
+    { const tf = P.aimFP ? 54 : 62; if (Math.abs(camera.fov - tf) > 0.05) { camera.fov = lerp(camera.fov, tf, Math.min(1, rawDt * 9)); camera.updateProjectionMatrix(); } }
+    // zbraň před kamerou (viditelná při míření i uvnitř budovy)
+    if (P.wpn === 'melee') {
+      const sw = P.swingT > 0 ? Math.sin((1 - P.swingT / 0.32) * Math.PI) : 0, sh = P.shield ? 1 : 0;
+      vmSword.position.set(0.3 - sw * 0.35, -0.28 + sw * 0.1, -0.5 - sw * 0.1).applyQuaternion(camera.quaternion).add(camera.position); vmSword.quaternion.copy(camera.quaternion); vmSword.rotateZ(-0.25 + sw * 1.1); vmSword.rotateX(-0.2 - sw * 0.9); vmSword.visible = true;
+      vmShield.position.set(-0.3 + sh * 0.3, -0.2 + sh * 0.08, -0.48 - sh * 0.06).applyQuaternion(camera.quaternion).add(camera.position); vmShield.quaternion.copy(camera.quaternion); vmShield.rotateY(0.45 - sh * 0.45); vmShield.visible = true; vm.visible = false;
+    } else { vmSword.visible = vmShield.visible = false;
+    const kick = Math.max(0, 1 - (state.t - P.lastFire) / 0.09) * 0.05;
+      vm.position.copy(camera.position).addScaledVector(camera.getWorldDirection(_p2), 0.42 - kick)
+        .addScaledVector(_cr.set(1, 0, 0).applyQuaternion(camera.quaternion), 0.17).addScaledVector(_wy.set(0, 1, 0).applyQuaternion(camera.quaternion), -0.15 + kick * 0.4);
+      vm.quaternion.copy(camera.quaternion); vm.rotateX(kick * 1.2); vm.visible = true; vmFlash.visible = state.t - P.lastFire < 0.05; }
     updateFog(altAbove(camPos)); sky.position.copy(camPos); skyMat.uniforms.uUp.value.copy(up); updateSky(rawDt); updateStreaming(rawDt);
     return;
   }
-  const tDist = menu ? 12 : (P.vehicle ? 9.5 : (P.fall ? 9 : (P.inH && !P.swim ? 3.3 : 6.2)));
+  const tDist = menu ? 12 : (P.vehicle ? 9.5 : (P.fall ? 9 : 6.2));
   camDist = lerp(camDist, tDist, Math.min(1, rawDt * 4));
   _cr.crossVectors(camFwd, up).normalize();
   const tp = _ct.copy(F.pos).addScaledVector(up, P.vehicle ? 1.4 : 1.7).addScaledVector(_cr, P.vehicle || menu ? 0 : 0.55);
@@ -4594,8 +4973,8 @@ function updateJet(dt) {
   j.fireCd -= dt;
   if (ctl.fire && j.fireCd <= 0) {
     j.fireCd = 0.07; _jF.set(0, 0, 1).applyQuaternion(j.q); _jl.set(1, 0, 0).applyQuaternion(j.q);
-    const sp = 170 + Math.max(0, j.vel.dot(_jF));
-    for (const s of [1.6, -1.6]) { _jd.copy(j.pos).addScaledVector(_jF, 3.2).addScaledVector(_jl, s); fireBullet(_jd, _jF, 'p', 14, sp); }
+    // střela = rychlost letounu + 190 m/s po ose nosu; vzniká 5 m před nosem, takže se při zatáčení nikdy nesrazí s vlastním letounem
+    for (const s of [1.6, -1.6]) { _jd.copy(j.pos).addScaledVector(_jF, 5).addScaledVector(_jl, s).addScaledVector(j.vel, 0.016); fireBullet(_jd, _jF, 'p', 14, 190, j.vel, 1.5); }
     netShot(_jd, _jF); SFX.shot(0.5);
   }
   syncJetMesh(j);
@@ -5324,7 +5703,7 @@ function update(dt, raw) {
     carHitsPeds(nearCars[i]);
   }
   updateFreeJets(dt);
-  updateBullets(dt); updateParticles(dt); updateDebris(dt); updateRubble(dt); updateWorld(dt);
+  updateBullets(dt); updateParticles(dt); updateDebris(dt); updateRubble(dt); updateWorld(dt); updatePushDoors(dt); updateCrews(dt);
   if (state.mode === 'playing') { if (P.cen && W.stars > 0) clearWanted(true); updateWanted(dt); updateChatter(dt); }
   if (state.mode === 'dead') {
     state.deadT += raw; if (state.deadT > 1.1 && !state.endShown) showEnd();
